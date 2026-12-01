@@ -20,6 +20,15 @@ Public Class AppSettings
     Public Property AutoUpdateTools As Boolean = True
     Public Property CookiesSource As String = "None"     ' None / Firefox / Chrome / ... / cookies.txt file
     Public Property CookiesFile As String = ""
+    Public Property TrimSilence As Boolean = False
+    Public Property SquareCover As Boolean = True
+    Public Property PreviewPlaylists As Boolean = True
+    Public Property MinimizeToTray As Boolean = True
+    Public Property CloseToTray As Boolean = False
+    Public Property Notifications As Boolean = True
+    Public Property FollowedIntervalHours As Integer = 6
+    Public Property LastFollowedCheckUtc As DateTime = DateTime.MinValue
+    Public Property SearchResultCount As Integer = 10
     Public Property ShowLog As Boolean = False
     Public Property LastUpdateCheckUtc As DateTime = DateTime.MinValue
 

@@ -79,6 +79,10 @@ Public Class AppUpdater
         ps.AppendLine("  try { Copy-Item -Path (Join-Path $Src '*') -Destination $Dest -Recurse -Force; break }")
         ps.AppendLine("  catch { Start-Sleep -Seconds 1 }")
         ps.AppendLine("}")
+        ' Files of the old multi-file version that the one-file version doesn't use any more
+        ps.AppendLine("foreach ($n in @('Music Downloader.dll','Music Downloader.deps.json','Music Downloader.runtimeconfig.json','TagLibSharp.dll')) {")
+        ps.AppendLine("  if (-not (Test-Path -LiteralPath (Join-Path $Src $n))) { $p = Join-Path $Dest $n; if (Test-Path -LiteralPath $p) { try { Remove-Item -LiteralPath $p -Force } catch { } } }")
+        ps.AppendLine("}")
         ps.AppendLine("if ($Restart -eq 1) { Start-Process -FilePath $Exe -WorkingDirectory $Dest }")
         ps.AppendLine("try { Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force } catch { }")
         ' UTF-8 with BOM so PowerShell 5 reads non-English paths correctly
@@ -97,8 +101,28 @@ Public Class AppUpdater
         Process.Start(psi)
     End Sub
 
+    ''' <summary>
+    ''' The one-file build carries everything inside the exe. After updating from the old multi-file
+    ''' version its .dll/.json files are still next to the exe; remove them so nothing stale is left.
+    ''' </summary>
+    Private Shared Sub RemoveLeftoversOfMultiFileVersion()
+        ' Assembly.Location is empty only when running as a single-file app
+#Disable Warning IL3000
+        If Not String.IsNullOrEmpty(GetType(AppUpdater).Assembly.Location) Then Return
+#Enable Warning IL3000
+        Dim exeName = Path.GetFileNameWithoutExtension(If(Environment.ProcessPath, "Music Downloader"))
+        For Each name In {$"{exeName}.dll", $"{exeName}.deps.json", $"{exeName}.runtimeconfig.json", "TagLibSharp.dll"}
+            Try
+                Dim f = Path.Combine(AppContext.BaseDirectory, name)
+                If File.Exists(f) Then File.Delete(f)
+            Catch
+            End Try
+        Next
+    End Sub
+
     ''' <summary>Removes leftovers of earlier updates (call at start-up).</summary>
     Public Shared Sub CleanUp()
+        RemoveLeftoversOfMultiFileVersion()
         Try
             If Directory.Exists(UpdateRoot) Then
                 For Each d In Directory.GetDirectories(UpdateRoot)

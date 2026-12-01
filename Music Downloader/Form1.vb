@@ -22,6 +22,14 @@ Public Class Form1
     Private _stagedVersion As String = ""
     Private _restartAfterUpdate As Boolean
 
+    Private _history As HistoryStore
+    Private _followed As FollowedStore
+    Private WithEvents _followTimer As New System.Windows.Forms.Timer With {.Interval = 5 * 60 * 1000} ' looks every 5 min if a check is due
+    Private _followedCheckPending As Boolean
+    Private _reallyExit As Boolean
+    Private _trayHintShown As Boolean
+    Private _runningFollowedCheck As Boolean
+
     Private Shared ReadOnly CookieSources As String() = {"None", "Firefox", "Chrome", "Edge", "Brave", "Opera", "Vivaldi", "cookies.txt file…"}
     Private Const CookiesFileChoice As String = "cookies.txt file…"
     Private _lastCookieIndex As Integer = 0
@@ -34,6 +42,8 @@ Public Class Form1
     Private Async Sub Form1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         _service = New DownloadService()
         _settings = AppSettings.Load()
+        _history = New HistoryStore()
+        _followed = New FollowedStore()
         AppUpdater.CleanUp()
         Text = $"Music Downloader {AppUpdater.CurrentVersion}"
 
@@ -56,6 +66,8 @@ Public Class Form1
         chkPlaylistFolder.Checked = _settings.PlaylistSubfolder
         chkSkipDownloaded.Checked = _settings.SkipAlreadyDownloaded
         chkAutoUpdate.Checked = _settings.AutoUpdateTools
+        chkTrimSilence.Checked = _settings.TrimSilence
+        chkPreviewPlaylists.Checked = _settings.PreviewPlaylists
         Dim ci = Array.IndexOf(CookieSources, _settings.CookiesSource)
         If ci = CookieSources.Length - 1 AndAlso Not File.Exists(_settings.CookiesFile) Then ci = 0
         _lastCookieIndex = Math.Max(0, ci)
@@ -67,6 +79,9 @@ Public Class Form1
         lvQueue.SmallImageList = _rowHeightImages
         lvQueue.AllowDrop = True
 
+        niTray.Icon = Icon
+        niTray.Visible = True
+
         RestoreWindow()
         SetLogVisible(_settings.ShowLog)
         ApplyTheme()
@@ -77,6 +92,8 @@ Public Class Form1
 
         Await PrepareToolsAsync(checkOnline:=_settings.AutoUpdateTools, manual:=False)
         _updateTimer.Start()
+        _followTimer.Start()
+        Await CheckFollowedIfDueAsync()
     End Sub
 
     Private Sub Form1_Shown(sender As Object, e As EventArgs) Handles Me.Shown
@@ -87,6 +104,13 @@ Public Class Form1
     End Sub
 
     Private Sub Form1_FormClosing(sender As Object, e As FormClosingEventArgs) Handles Me.FormClosing
+        ' "Close to tray": the X button only hides the window
+        If _settings IsNot Nothing AndAlso _settings.CloseToTray AndAlso Not _reallyExit AndAlso
+           e.CloseReason = CloseReason.UserClosing AndAlso Not _closeWhenIdle AndAlso Not _restartAfterUpdate Then
+            e.Cancel = True
+            HideToTray()
+            Return
+        End If
         If _service IsNot Nothing AndAlso _service.IsRunning Then
             e.Cancel = True
             If _closeWhenIdle Then Return ' already stopping
@@ -96,6 +120,8 @@ Public Class Form1
                 _closeWhenIdle = True
                 SetStatus("Stopping downloads…")
                 _service.Cancel()
+            Else
+                _reallyExit = False
             End If
             Return
         End If
@@ -115,6 +141,9 @@ Public Class Form1
         RemoveHandler SystemEvents.UserPreferenceChanged, AddressOf OnUserPreferenceChanged
         _logTimer.Stop()
         _updateTimer.Stop()
+        _followTimer.Stop()
+        niTray.Visible = False ' no ghost icon in the tray
+        niTray.Dispose()
     End Sub
 
     ' =====================================================================
@@ -276,10 +305,63 @@ Public Class Form1
         End If
         If Not EnsureOutputFolder() Then Return
 
+        Dim requests = Await BuildRequestsAsync(urls)
+        If requests Is Nothing OrElse requests.Count = 0 Then
+            UpdateButtons()
+            Return
+        End If
+
         lvQueue.Items.Clear()
         rtbLog.Clear()
-        Await RunBatchAsync(urls)
+        Await RunBatchAsync(requests)
     End Sub
+
+    ' Playlist preview: lets the user untick songs. Returns Nothing when the user cancels everything.
+    Private Async Function BuildRequestsAsync(urls As List(Of String)) As Task(Of List(Of DownloadRequest))
+        Dim result As New List(Of DownloadRequest)
+        If Not chkPreviewPlaylists.Checked Then
+            result.AddRange(urls.Select(Function(u) New DownloadRequest(u)))
+            Return result
+        End If
+        Dim opts = BuildOptions()
+        Dim query As New MediaQuery()
+        btnDownload.Enabled = False
+        Try
+            For i = 0 To urls.Count - 1
+                Dim url = urls(i)
+                If Not MediaQuery.LooksLikePlaylist(url) Then
+                    result.Add(New DownloadRequest(url))
+                    Continue For
+                End If
+                SetStatus($"Reading playlist {url}…")
+                Dim list As MediaList = Nothing
+                Try
+                    list = Await query.GetListAsync(url, opts, CancellationToken.None)
+                Catch ex As Exception
+                    Log($"Could not preview {url}: {ex.Message}", LogKind.Warning)
+                End Try
+                If list Is Nothing OrElse Not list.IsPlaylist OrElse list.Entries.Count <= 1 Then
+                    result.Add(New DownloadRequest(url))
+                    Continue For
+                End If
+                Using dlg As New PlaylistPreviewForm(list, url, urls.Count - 1 - i)
+                    dlg.ShowDialog(Me)
+                    Select Case dlg.Choice
+                        Case PreviewChoice.DownloadSelected
+                            result.Add(New DownloadRequest(url, dlg.PlaylistItems))
+                        Case PreviewChoice.SkipLink
+                            ' leave it out
+                        Case Else
+                            SetStatus("Cancelled.")
+                            Return Nothing
+                    End Select
+                End Using
+            Next
+        Finally
+            SetStatus("Ready.")
+        End Try
+        Return result
+    End Function
 
     Private Async Sub btnRetryFailed_Click(sender As Object, e As EventArgs) Handles btnRetryFailed.Click
         Await RetryAsync(AllQueueItems().Where(Function(i) i.Status = ItemStatus.Failed OrElse i.Status = ItemStatus.Cancelled).ToList())
@@ -296,15 +378,17 @@ Public Class Form1
             If lvi IsNot Nothing Then lvQueue.Items.Remove(lvi)
         Next
         Renumber()
-        Await RunBatchAsync(urls)
+        Await RunBatchAsync(urls.Select(Function(u) New DownloadRequest(u)).ToList())
     End Function
 
-    Private Async Function RunBatchAsync(urls As List(Of String)) As Task
+    Private Async Function RunBatchAsync(requests As List(Of DownloadRequest), Optional forceArchive As Boolean = False) As Task(Of BatchSummary)
         SaveSettingsFromUi()
         _settings.Save()
         Dim opts = BuildOptions()   ' read all UI values here, on the UI thread
+        If forceArchive Then opts.UseArchive = True
+        Dim urls = requests.Select(Function(r) r.Url).ToList()
 
-        Dim work = _service.RunAsync(urls, opts)
+        Dim work = _service.RunAsync(requests, opts)
         UpdateButtons()
         UpdateEmptyState()
         lblOverall.Text = "Starting…"
@@ -329,17 +413,24 @@ Public Class Form1
             SetStatus(text)
             Log(text, If(summary.Failed > 0, LogKind.Warning, LogKind.Success))
             If Not summary.WasCancelled Then prgOverall.Value = 100
+            If Not _runningFollowedCheck Then NotifyDone("Downloads finished", text)
         End If
         FlashIfInactive()
 
         If _closeWhenIdle Then
+            _reallyExit = True
             Close()
-            Return
+            Return summary
         End If
         If _updateCheckPending Then
             _updateCheckPending = False
             Await PrepareToolsAsync(checkOnline:=True, manual:=False)
         End If
+        If _followedCheckPending AndAlso Not _runningFollowedCheck Then
+            _followedCheckPending = False
+            Await CheckFollowedAsync(manual:=False)
+        End If
+        Return summary
     End Function
 
     Private Sub btnCancel_Click(sender As Object, e As EventArgs) Handles btnCancel.Click
@@ -365,7 +456,9 @@ Public Class Form1
             .FfmpegPath = _tools.FfmpegPath,
             .DenoPath = _tools.DenoPath,
             .CookiesBrowser = If(cboCookies.SelectedIndex > 0 AndAlso CStr(cboCookies.SelectedItem) <> CookiesFileChoice, CStr(cboCookies.SelectedItem), ""),
-            .CookiesFile = If(CStr(cboCookies.SelectedItem) = CookiesFileChoice, _settings.CookiesFile, "")}
+            .CookiesFile = If(CStr(cboCookies.SelectedItem) = CookiesFileChoice, _settings.CookiesFile, ""),
+            .TrimSilence = chkTrimSilence.Checked,
+            .SquareCover = _settings.SquareCover}
     End Function
 
     ''' <summary>One entry per line. Lines that aren't links become a YouTube search (first result).</summary>
@@ -506,6 +599,7 @@ Public Class Form1
         Dim running = _service.IsRunning
         miOpenFile.Enabled = one IsNot Nothing AndAlso File.Exists(one.FilePath)
         miShowInFolder.Enabled = one IsNot Nothing AndAlso File.Exists(one.FilePath)
+        miEditTags.Enabled = one IsNot Nothing AndAlso File.Exists(one.FilePath) AndAlso Not running
         miShowError.Visible = one IsNot Nothing AndAlso one.Status = ItemStatus.Failed
         miCopyLink.Enabled = sel.Any(Function(i) i.Url <> "")
         miRetryItem.Enabled = Not running AndAlso _toolsReady AndAlso
@@ -625,6 +719,16 @@ Public Class Form1
         End Try
     End Sub
 
+    Private Sub Form1_KeyDown_Shortcuts(sender As Object, e As KeyEventArgs) Handles Me.KeyDown
+        If e.Control AndAlso e.KeyCode = Keys.F Then
+            e.SuppressKeyPress = True
+            btnSearch.PerformClick()
+        ElseIf e.Control AndAlso e.KeyCode = Keys.H Then
+            e.SuppressKeyPress = True
+            btnHistory.PerformClick()
+        End If
+    End Sub
+
     Private Sub Form1_KeyDown(sender As Object, e As KeyEventArgs) Handles Me.KeyDown
         If e.Control AndAlso e.KeyCode = Keys.Enter Then
             e.SuppressKeyPress = True
@@ -703,7 +807,9 @@ Public Class Form1
         btnUpdateTools.Enabled = idle
         btnRetryFailed.Enabled = idle AndAlso _toolsReady AndAlso
             AllQueueItems().Any(Function(i) i.Status = ItemStatus.Failed OrElse i.Status = ItemStatus.Cancelled)
-        For Each c As Control In New Control() {cboFormat, cboTemplate, cboParallel, chkAddMetadata, chkPlaylistFolder,
+        btnFollowed.Enabled = Not _runningFollowedCheck
+        miTrayCheck.Enabled = idle AndAlso _toolsReady
+        For Each c As Control In New Control() {chkTrimSilence, chkPreviewPlaylists, cboFormat, cboTemplate, cboParallel, chkAddMetadata, chkPlaylistFolder,
                                                 chkSkipDownloaded, txtOutputDir, btnBrowse, cboCookies}
             c.Enabled = Not running
         Next
@@ -782,6 +888,9 @@ Public Class Form1
         lblEmpty.BackColor = _palette.Input
         rtbLog.BackColor = _palette.Input
         cmsQueue.Renderer = New ThemedRenderer(_palette)
+        cmsTray.Renderer = New ThemedRenderer(_palette)
+        cmsTray.BackColor = _palette.Surface
+        cmsTray.ForeColor = _palette.Text
         cmsQueue.BackColor = _palette.Surface
         cmsQueue.ForeColor = _palette.Text
         Theme.SetTitleBar(Me, _palette.IsDark)
@@ -812,6 +921,8 @@ Public Class Form1
         _settings.PlaylistSubfolder = chkPlaylistFolder.Checked
         _settings.SkipAlreadyDownloaded = chkSkipDownloaded.Checked
         _settings.AutoUpdateTools = chkAutoUpdate.Checked
+        _settings.TrimSilence = chkTrimSilence.Checked
+        _settings.PreviewPlaylists = chkPreviewPlaylists.Checked
         _settings.CookiesSource = If(CStr(cboCookies.SelectedItem), "None")
         _settings.ShowLog = rtbLog.Visible
     End Sub
@@ -860,6 +971,197 @@ Public Class Form1
                 .dwFlags = 3UI Or 12UI, ' FLASHW_ALL | FLASHW_TIMERNOFG
                 .uCount = 5}
             FlashWindowEx(fi)
+        Catch
+        End Try
+    End Sub
+
+    ' =====================================================================
+    '  History
+    ' =====================================================================
+    Private Sub _service_ItemCompleted(item As QueueItem) Handles _service.ItemCompleted
+        _history.Add(New HistoryEntry With {
+            .Title = item.Title, .Artist = item.Artist, .Url = item.Url, .FilePath = item.FilePath,
+            .VideoId = item.VideoId, .ExtractorKey = item.ExtractorKey, .SourceUrl = item.SourceUrl})
+    End Sub
+
+    Private Sub btnHistory_Click(sender As Object, e As EventArgs) Handles btnHistory.Click
+        Using dlg As New HistoryForm(_history, _tools.FfmpegPath)
+            If dlg.ShowDialog(Me) = DialogResult.OK AndAlso dlg.RedownloadUrls.Count > 0 Then
+                AppendLinks(String.Join(vbCrLf, dlg.RedownloadUrls))
+                SetStatus($"Added {dlg.RedownloadUrls.Count} link(s) – press Download.")
+            End If
+        End Using
+    End Sub
+
+    Private Sub miEditTags_Click(sender As Object, e As EventArgs) Handles miEditTags.Click
+        Dim it = SelectedQueueItems().FirstOrDefault()
+        If it Is Nothing OrElse Not File.Exists(it.FilePath) Then Return
+        Using dlg As New TagEditorForm(it.FilePath, _tools.FfmpegPath)
+            If dlg.ShowDialog(Me) <> DialogResult.OK Then Return
+            Dim display = If(dlg.SavedArtist <> "", $"{dlg.SavedArtist} - {dlg.SavedTitle}", dlg.SavedTitle)
+            If dlg.SavedTitle <> "" Then it.Title = display
+            it.Artist = dlg.SavedArtist
+            UpdateRow(it)
+            Dim h = _history.Entries.FirstOrDefault(Function(x) String.Equals(x.FilePath, it.FilePath, StringComparison.OrdinalIgnoreCase))
+            If h IsNot Nothing Then
+                If dlg.SavedTitle <> "" Then h.Title = display
+                h.Artist = dlg.SavedArtist
+                _history.Save()
+            End If
+        End Using
+    End Sub
+
+    ' =====================================================================
+    '  Search / Settings
+    ' =====================================================================
+    Private Async Sub btnSearch_Click(sender As Object, e As EventArgs) Handles btnSearch.Click
+        If Not _toolsReady Then
+            MessageBox.Show(Me, "yt-dlp is not installed yet – wait a moment or click 'Check for updates'.", "Search",
+                            MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+        Dim urls As List(Of String)
+        Dim startNow As Boolean
+        Using dlg As New SearchForm(BuildOptions(), _settings)
+            If dlg.ShowDialog(Me) <> DialogResult.OK OrElse dlg.SelectedUrls.Count = 0 Then Return
+            urls = dlg.SelectedUrls.ToList()
+            startNow = dlg.DownloadNow
+        End Using
+        If startNow AndAlso Not _service.IsRunning AndAlso Not _toolsBusy AndAlso EnsureOutputFolder() Then
+            lvQueue.Items.Clear()
+            rtbLog.Clear()
+            Await RunBatchAsync(urls.Select(Function(u) New DownloadRequest(u)).ToList())
+        Else
+            AppendLinks(String.Join(vbCrLf, urls))
+            SetStatus($"Added {urls.Count} song(s) to the list" & If(_service.IsRunning, " – start them when the current downloads finish.", " – press Download."))
+        End If
+    End Sub
+
+    Private Sub btnSettings_Click(sender As Object, e As EventArgs) Handles btnSettings.Click
+        Using dlg As New SettingsForm(_settings)
+            dlg.ShowDialog(Me)
+        End Using
+    End Sub
+
+    ' =====================================================================
+    '  Followed playlists
+    ' =====================================================================
+    Private Async Sub btnFollowed_Click(sender As Object, e As EventArgs) Handles btnFollowed.Click
+        Dim checkNow As Boolean
+        Using dlg As New FollowedForm(_followed, BuildOptions(), _settings.FollowedIntervalHours, _toolsReady)
+            dlg.ShowDialog(Me)
+            checkNow = dlg.CheckNowRequested
+        End Using
+        If checkNow Then Await CheckFollowedAsync(manual:=True)
+    End Sub
+
+    Private Async Sub _followTimer_Tick(sender As Object, e As EventArgs) Handles _followTimer.Tick
+        Await CheckFollowedIfDueAsync()
+    End Sub
+
+    Private Async Sub miTrayCheck_Click(sender As Object, e As EventArgs) Handles miTrayCheck.Click
+        Await CheckFollowedAsync(manual:=True)
+    End Sub
+
+    Private Async Function CheckFollowedIfDueAsync() As Task
+        If _followed Is Nothing OrElse Not _followed.Items.Any(Function(f) f.Enabled) Then Return
+        Dim interval = TimeSpan.FromHours(Math.Max(1, _settings.FollowedIntervalHours))
+        If DateTime.UtcNow - _settings.LastFollowedCheckUtc < interval Then Return
+        Await CheckFollowedAsync(manual:=False)
+    End Function
+
+    ' Downloads only the new songs of every followed playlist (download history is always used here).
+    Private Async Function CheckFollowedAsync(manual As Boolean) As Task
+        Dim items = _followed.Items.Where(Function(f) f.Enabled).ToList()
+        If items.Count = 0 Then
+            If manual Then MessageBox.Show(Me, "You don't follow any playlists yet. Click 'Followed' to add one.", "Followed playlists",
+                                           MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+        If _runningFollowedCheck Then Return
+        If _service.IsRunning OrElse _toolsBusy Then
+            _followedCheckPending = True
+            If manual Then SetStatus("Followed playlists will be checked when the current downloads finish.")
+            Return
+        End If
+        If Not _toolsReady OrElse Not EnsureOutputFolder() Then Return
+
+        _runningFollowedCheck = True
+        Dim before = New HashSet(Of QueueItem)(AllQueueItems())
+        Log($"Checking {items.Count} followed playlist(s) for new songs…", LogKind.Info)
+        Try
+            Await RunBatchAsync(items.Select(Function(f) New DownloadRequest(f.Url)).ToList(), forceArchive:=True)
+        Finally
+            _runningFollowedCheck = False
+        End Try
+
+        Dim fresh = AllQueueItems().Where(Function(q) Not before.Contains(q) AndAlso q.Status = ItemStatus.Done).ToList()
+        Dim lines As New List(Of String)
+        For Each f In items
+            Dim n = fresh.Where(Function(q) q.SourceUrl = f.Url).Count()
+            f.LastNewCount = n
+            f.TotalDownloaded += n
+            f.LastCheckedUtc = DateTime.UtcNow
+            If n > 0 Then lines.Add($"{f.Title}: {n}")
+        Next
+        _followed.Save()
+        _settings.LastFollowedCheckUtc = DateTime.UtcNow
+        _settings.Save()
+        UpdateButtons()
+
+        If fresh.Count > 0 Then
+            NotifyDone("New songs downloaded", $"{fresh.Count} new song(s)" & vbCrLf & String.Join(vbCrLf, lines.Take(4)), force:=True)
+        Else
+            SetStatus("No new songs in your followed playlists.")
+        End If
+    End Function
+
+    ' =====================================================================
+    '  Tray icon & notifications
+    ' =====================================================================
+    Private Sub Form1_Resize(sender As Object, e As EventArgs) Handles Me.Resize
+        If WindowState = FormWindowState.Minimized AndAlso _settings IsNot Nothing AndAlso _settings.MinimizeToTray Then HideToTray()
+    End Sub
+
+    Private Sub HideToTray()
+        Hide()
+        If Not _trayHintShown Then
+            _trayHintShown = True
+            niTray.ShowBalloonTip(3000, "Music Downloader", "Still running here. Click the icon to open it again.", ToolTipIcon.Info)
+        End If
+    End Sub
+
+    Private Sub RestoreFromTray()
+        Show()
+        If WindowState = FormWindowState.Minimized Then WindowState = FormWindowState.Normal
+        Activate()
+        BringToFront()
+    End Sub
+
+    Private Sub niTray_MouseClick(sender As Object, e As MouseEventArgs) Handles niTray.MouseClick
+        If e.Button = MouseButtons.Left Then RestoreFromTray()
+    End Sub
+
+    Private Sub niTray_BalloonTipClicked(sender As Object, e As EventArgs) Handles niTray.BalloonTipClicked
+        RestoreFromTray()
+    End Sub
+
+    Private Sub miTrayShow_Click(sender As Object, e As EventArgs) Handles miTrayShow.Click
+        RestoreFromTray()
+    End Sub
+
+    Private Sub miTrayExit_Click(sender As Object, e As EventArgs) Handles miTrayExit.Click
+        _reallyExit = True
+        If _service.IsRunning Then RestoreFromTray() ' so the "stop downloads?" question is visible
+        Close()
+    End Sub
+
+    ' Windows notification when the window isn't in front (or always when force = True).
+    Private Sub NotifyDone(title As String, text As String, Optional force As Boolean = False)
+        If _settings Is Nothing OrElse Not _settings.Notifications Then Return
+        If Not force AndAlso Visible AndAlso Form.ActiveForm Is Me Then Return
+        Try
+            niTray.ShowBalloonTip(5000, title, text, ToolTipIcon.Info)
         Catch
         End Try
     End Sub

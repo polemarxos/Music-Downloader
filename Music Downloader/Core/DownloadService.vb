@@ -38,6 +38,8 @@ Public Class QueueItem
     Public Property EtaText As String = ""
     Public Property FilePath As String = ""
     Public Property ErrorText As String = ""
+    Public Property Artist As String = ""
+    Public Property ExtractorKey As String = ""
     Public Property Tag As Object          ' used by the UI (ListViewItem)
     Friend Property LastUiTick As Long
 
@@ -79,6 +81,20 @@ Public Class DownloadOptions
     Public Property CookiesBrowser As String = ""
     ''' <summary>Netscape cookies.txt file, or empty. Wins over CookiesBrowser.</summary>
     Public Property CookiesFile As String = ""
+    ''' <summary>Remove silence at the start/end of each song (lossless, done after download).</summary>
+    Public Property TrimSilence As Boolean
+    ''' <summary>Crop the embedded cover to a square.</summary>
+    Public Property SquareCover As Boolean = True
+End Class
+
+''' <summary>One link to download. PlaylistItems = yt-dlp --playlist-items value ("1,3,5"), empty = everything.</summary>
+Public Class DownloadRequest
+    Public Property Url As String
+    Public Property PlaylistItems As String = ""
+    Public Sub New(url As String, Optional playlistItems As String = "")
+        Me.Url = url
+        Me.PlaylistItems = If(playlistItems, "")
+    End Sub
 End Class
 
 Public Class BatchSummary
@@ -99,6 +115,8 @@ Public Class DownloadService
     Public Event ItemChanged(item As QueueItem)
     Public Event LogMessage(text As String, kind As LogKind)
     Public Event OverallProgress(percent As Double, finished As Integer, expected As Integer)
+    ''' <summary>A song was saved (after post-processing). Raised on the UI thread.</summary>
+    Public Event ItemCompleted(item As QueueItem)
 
     Public Shared ReadOnly Formats As String() = {"mp3", "m4a", "opus", "flac", "wav", "best"}
     Public Shared ReadOnly LosslessFormats As String() = {"flac", "wav"}
@@ -115,6 +133,8 @@ Public Class DownloadService
 
     Private Class Job
         Public SourceUrl As String
+        Public PlaylistItems As String = ""
+        Public ReadOnly PostTasks As New List(Of Task)
         Public Placeholder As QueueItem
         Public PlaceholderUsed As Boolean
         Public ReadOnly Items As New List(Of QueueItem)
@@ -146,16 +166,26 @@ Public Class DownloadService
     '  Batch
     ' =====================================================================
     ''' <summary>Call from the UI thread.</summary>
-    Public Async Function RunAsync(urls As IList(Of String), opts As DownloadOptions) As Task(Of BatchSummary)
+    Public Function RunAsync(urls As IList(Of String), opts As DownloadOptions) As Task(Of BatchSummary)
+        Return RunAsync(urls.Select(Function(u) New DownloadRequest(u)).ToList(), opts)
+    End Function
+
+    ''' <summary>Call from the UI thread.</summary>
+    Public Async Function RunAsync(requests As IList(Of DownloadRequest), opts As DownloadOptions) As Task(Of BatchSummary)
         If IsRunning Then Throw New InvalidOperationException("A download is already running.")
         _cts = New CancellationTokenSource()
         Dim ct = _cts.Token
         Try
+            Try
+                Directory.CreateDirectory(opts.OutputDirectory)
+            Catch
+            End Try
             SyncLock _sync
                 _jobs.Clear()
-                For Each u In urls
+                For Each r In requests
+                    Dim u = r.Url
                     Dim ph As New QueueItem With {.Title = u, .Url = u, .SourceUrl = u}
-                    Dim j As New Job With {.SourceUrl = u, .Placeholder = ph}
+                    Dim j As New Job With {.SourceUrl = u, .Placeholder = ph, .PlaylistItems = r.PlaylistItems}
                     j.Items.Add(ph)
                     _jobs.Add(j)
                 Next
@@ -227,14 +257,14 @@ Public Class DownloadService
         End SyncLock
         PostChanged(j.Placeholder)
 
-        Dim psi = BuildStartInfo(j.SourceUrl, o)
+        Dim psi = BuildStartInfo(j, o)
         PostLog($"Starting: {j.SourceUrl}", LogKind.Info)
         PostLog("yt-dlp " & String.Join(" ", psi.ArgumentList.Select(AddressOf QuoteArg)), LogKind.Detail)
 
         Dim exitCode As Integer = -1
         Using p As New Process With {.StartInfo = psi}
-            AddHandler p.OutputDataReceived, Sub(s, e) If e.Data IsNot Nothing Then HandleLine(j, e.Data)
-            AddHandler p.ErrorDataReceived, Sub(s, e) If e.Data IsNot Nothing Then HandleLine(j, e.Data)
+            AddHandler p.OutputDataReceived, Sub(s, e) If e.Data IsNot Nothing Then HandleLine(j, e.Data, o, ct)
+            AddHandler p.ErrorDataReceived, Sub(s, e) If e.Data IsNot Nothing Then HandleLine(j, e.Data, o, ct)
 
             Try
                 p.Start()
@@ -259,11 +289,36 @@ Public Class DownloadService
             End Try
         End Using
 
+        ' Wait for trimming / cover work of the songs of this link
+        Dim pending As Task()
+        SyncLock _sync
+            pending = j.PostTasks.ToArray()
+        End SyncLock
+        Await Task.WhenAll(pending)
+
         If ct.IsCancellationRequested Then Return
         FinishJob(j, exitCode)
     End Function
 
-    Private Function BuildStartInfo(url As String, o As DownloadOptions) As ProcessStartInfo
+    ''' <summary>Login + JavaScript runtime options, shared with MediaQuery.</summary>
+    Public Shared Sub AddCommonArgs(a As System.Collections.ObjectModel.Collection(Of String), o As DownloadOptions)
+        ' JavaScript runtime for YouTube (yt-dlp 2025.11+)
+        If Not String.IsNullOrEmpty(o.DenoPath) AndAlso File.Exists(o.DenoPath) Then AddArgs(a, "--js-runtimes", "deno:" & o.DenoPath)
+        ' Login (personalized SoundCloud mixes, private / age-restricted / members-only videos…)
+        If Not String.IsNullOrEmpty(o.CookiesFile) AndAlso File.Exists(o.CookiesFile) Then
+            AddArgs(a, "--cookies", o.CookiesFile)
+        ElseIf Not String.IsNullOrEmpty(o.CookiesBrowser) Then
+            AddArgs(a, "--cookies-from-browser", o.CookiesBrowser.ToLowerInvariant())
+        End If
+    End Sub
+
+    ' "Artist - Title (Official Video)" -> artist / title tags, and strip the video-ish suffixes
+    Private Const ArtistTitleRegex As String = "title:(?P<meta_artist>.+?) - (?P<meta_title>.+)"
+    Private Const JunkSuffixRegex As String =
+        "(?i)\s*[\(\[](?:official\s*)?(?:music\s*)?(?:video|audio|lyrics?|lyric\s*video|visuali[sz]er|hd|hq|4k|video\s*clip)[\)\]]"
+
+    Private Function BuildStartInfo(j As Job, o As DownloadOptions) As ProcessStartInfo
+        Dim url = j.SourceUrl
         Dim psi As New ProcessStartInfo(o.YtDlpPath) With {
             .UseShellExecute = False,
             .RedirectStandardOutput = True,
@@ -280,8 +335,8 @@ Public Class DownloadService
         ' Machine-readable output so the UI knows exactly what is happening
         AddArgs(a, "--newline", "--no-colors", "--encoding", "utf-8", "--ignore-errors", "--no-mtime")
         AddArgs(a, "--no-simulate", "--no-quiet", "--progress")
-        AddArgs(a, "--print", "before_dl:MDS|%(id)s|%(playlist_index|)s|%(n_entries|)s|%(playlist_title|)s|%(webpage_url|)s|%(title)s")
-        AddArgs(a, "--print", "after_move:MDD|%(id)s|%(filepath)s")
+        AddArgs(a, "--print", "before_dl:MDS%(.{id,title,meta_title,meta_artist,artist,uploader,playlist_index,n_entries,playlist_title,webpage_url,extractor_key})j")
+        AddArgs(a, "--print", "after_move:MDD%(.{id,filepath,title,meta_title,meta_artist,artist,uploader,extractor_key,webpage_url})j")
         AddArgs(a, "--progress-template", "download:MDP|%(info.id)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s")
         AddArgs(a, "--progress-template", "postprocess:MDPP|%(info.id)s|%(progress.postprocessor)s|%(progress.status)s")
 
@@ -291,17 +346,15 @@ Public Class DownloadService
         If Not LosslessFormats.Contains(fmt) Then AddArgs(a, "--audio-quality", QualityArg(o.AudioQuality))
         AddArgs(a, "--ffmpeg-location", o.FfmpegPath)
         If o.EmbedThumbnail AndAlso fmt <> "wav" Then AddArgs(a, "--embed-thumbnail", "--convert-thumbnails", "jpg")
-        If o.AddMetadata Then AddArgs(a, "--embed-metadata")
-
-        ' JavaScript runtime for YouTube (yt-dlp 2025.11+)
-        If Not String.IsNullOrEmpty(o.DenoPath) AndAlso File.Exists(o.DenoPath) Then AddArgs(a, "--js-runtimes", "deno:" & o.DenoPath)
-
-        ' Login (personalized SoundCloud mixes, private / age-restricted / members-only videos…)
-        If Not String.IsNullOrEmpty(o.CookiesFile) AndAlso File.Exists(o.CookiesFile) Then
-            AddArgs(a, "--cookies", o.CookiesFile)
-        ElseIf Not String.IsNullOrEmpty(o.CookiesBrowser) Then
-            AddArgs(a, "--cookies-from-browser", o.CookiesBrowser.ToLowerInvariant())
+        If o.AddMetadata Then
+            ' Clean tags: real artist/title from "Artist - Title", no "(Official Video)" etc.
+            AddArgs(a, "--parse-metadata", ArtistTitleRegex)
+            AddArgs(a, "--replace-in-metadata", "title,meta_title", JunkSuffixRegex, "")
+            AddArgs(a, "--embed-metadata")
         End If
+
+        AddCommonArgs(a, o)
+        If j.PlaylistItems <> "" Then AddArgs(a, "--playlist-items", j.PlaylistItems)
 
         If o.UseArchive AndAlso Not String.IsNullOrEmpty(o.ArchivePath) Then AddArgs(a, "--download-archive", o.ArchivePath)
 
@@ -328,7 +381,7 @@ Public Class DownloadService
     Public Shared Function OutputTemplate(o As DownloadOptions) As String
         Dim name As String
         Select Case o.FileNameTemplate
-            Case "Artist - Title" : name = "%(artist,creator,uploader|Unknown)s - %(track,title)s.%(ext)s"
+            Case "Artist - Title" : name = "%(meta_artist,artist,creator,uploader|Unknown)s - %(meta_title,track,title)s.%(ext)s"
             Case "Number - Title" : name = "%(playlist_index&{} - |)s%(title)s.%(ext)s"
             Case Else : name = "%(title)s.%(ext)s"
         End Select
@@ -344,7 +397,7 @@ Public Class DownloadService
     ' =====================================================================
     '  Output parsing (runs on thread-pool threads)
     ' =====================================================================
-    Private Sub HandleLine(j As Job, line As String)
+    Private Sub HandleLine(j As Job, line As String, o As DownloadOptions, ct As CancellationToken)
         line = line.TrimEnd()
         If line.Length = 0 Then Return
 
@@ -352,10 +405,10 @@ Public Class DownloadService
             HandleProgress(j, line)
         ElseIf line.StartsWith("MDPP|", StringComparison.Ordinal) Then
             HandlePostProcess(j, line)
-        ElseIf line.StartsWith("MDS|", StringComparison.Ordinal) Then
-            HandleStart(j, line)
-        ElseIf line.StartsWith("MDD|", StringComparison.Ordinal) Then
-            HandleDone(j, line)
+        ElseIf line.StartsWith("MDS{", StringComparison.Ordinal) Then
+            HandleStart(j, line.Substring(3))
+        ElseIf line.StartsWith("MDD{", StringComparison.Ordinal) Then
+            HandleDone(j, line.Substring(3), o, ct)
         ElseIf line.StartsWith("ERROR:", StringComparison.Ordinal) Then
             HandleError(j, line)
         ElseIf line.StartsWith("WARNING:", StringComparison.Ordinal) Then
@@ -393,29 +446,59 @@ Public Class DownloadService
         Return item
     End Function
 
-    Private Sub HandleStart(j As Job, line As String)
-        ' MDS|id|playlist_index|n_entries|playlist_title|webpage_url|title   (title last: may contain "|")
-        Dim parts = line.Split("|"c, 7)
-        If parts.Length < 7 Then Return
-        Dim id = parts(1)
+    ''' <summary>Reads the JSON object yt-dlp prints for MDS/MDD (missing fields = "").</summary>
+    Private Shared Function ParseInfo(json As String) As Dictionary(Of String, String)
+        Dim d As New Dictionary(Of String, String)(StringComparer.Ordinal)
+        Try
+            Using doc = System.Text.Json.JsonDocument.Parse(json)
+                For Each p In doc.RootElement.EnumerateObject()
+                    Select Case p.Value.ValueKind
+                        Case System.Text.Json.JsonValueKind.String : d(p.Name) = p.Value.GetString()
+                        Case System.Text.Json.JsonValueKind.Number : d(p.Name) = p.Value.GetRawText()
+                    End Select
+                Next
+            End Using
+        Catch
+        End Try
+        Return d
+    End Function
+
+    Private Shared Function Field(d As Dictionary(Of String, String), ParamArray names As String()) As String
+        For Each n In names
+            Dim v As String = Nothing
+            If d.TryGetValue(n, v) AndAlso Not String.IsNullOrWhiteSpace(v) Then Return v
+        Next
+        Return ""
+    End Function
+
+    Private Sub HandleStart(j As Job, json As String)
+        Dim info = ParseInfo(json)
+        Dim id = Field(info, "id")
+        If id = "" Then Return
+        Dim title = Field(info, "meta_title", "title")
+        Dim artist = Field(info, "meta_artist", "artist", "uploader")
         Dim item As QueueItem = Nothing
         SyncLock _sync
             If Not j.ById.TryGetValue(id, item) Then item = NextItem(j)
             item.VideoId = id
-            item.Title = parts(6)
-            item.PlaylistTitle = parts(4)
-            If parts(5) <> "" Then item.Url = parts(5)
+            item.Title = If(artist <> "" AndAlso Field(info, "meta_artist") <> "", $"{artist} - {title}", Field(info, "title"))
+            item.Artist = artist
+            item.ExtractorKey = Field(info, "extractor_key")
+            item.PlaylistTitle = Field(info, "playlist_title")
+            Dim pageUrl = Field(info, "webpage_url")
+            If pageUrl <> "" Then item.Url = pageUrl
             item.Status = ItemStatus.Downloading
             item.Detail = ""
             item.Percent = 0
             j.ById(id) = item
             j.Current = item
             Dim n As Integer
-            If Integer.TryParse(parts(3), n) AndAlso n > 0 Then j.Expected = Math.Max(j.Expected, n)
+            If Integer.TryParse(Field(info, "n_entries"), n) AndAlso n > 0 AndAlso j.PlaylistItems = "" Then j.Expected = Math.Max(j.Expected, n)
+            If j.PlaylistItems <> "" Then j.Expected = Math.Max(j.Expected, j.PlaylistItems.Split(","c).Length)
         End SyncLock
         PostChanged(item)
         ReportOverall()
-        PostLog($"Downloading: {parts(6)}", LogKind.Info)
+        PostLog($"Downloading: {item.Title}", LogKind.Info)
     End Sub
 
     Private Sub HandleProgress(j As Job, line As String)
@@ -470,23 +553,81 @@ Public Class DownloadService
         PostChanged(item)
     End Sub
 
-    Private Sub HandleDone(j As Job, line As String)
-        ' MDD|id|filepath
-        Dim p = line.Split("|"c, 3)
-        If p.Length < 3 Then Return
+    Private Sub HandleDone(j As Job, json As String, o As DownloadOptions, ct As CancellationToken)
+        Dim info = ParseInfo(json)
+        Dim id = Field(info, "id")
+        Dim file = Field(info, "filepath")
+        If file = "" Then Return
         Dim item As QueueItem = Nothing
         SyncLock _sync
-            If Not j.ById.TryGetValue(p(1), item) Then item = j.Current
+            If id = "" OrElse Not j.ById.TryGetValue(id, item) Then item = j.Current
             If item Is Nothing Then Return
-            item.Status = ItemStatus.Done
-            item.Detail = ""
-            item.Percent = 100
-            item.SpeedText = "" : item.EtaText = ""
-            item.FilePath = p(2)
+            item.FilePath = file
+            If item.ExtractorKey = "" Then item.ExtractorKey = Field(info, "extractor_key")
+            If item.Artist = "" Then item.Artist = Field(info, "meta_artist", "artist", "uploader")
+            Dim needsWork = o.TrimSilence OrElse (o.SquareCover AndAlso o.EmbedThumbnail)
+            If needsWork Then
+                item.Status = ItemStatus.Converting
+                item.Detail = "Finishing…"
+                item.Percent = 100
+                item.SpeedText = "" : item.EtaText = ""
+                Dim target = item
+                ' Runs off the output-reader thread so yt-dlp keeps going with the next song
+                j.PostTasks.Add(Task.Run(Function() PostProcessAsync(target, o, ct)))
+            Else
+                MarkDone(item)
+            End If
         End SyncLock
         PostChanged(item)
         ReportOverall()
-        PostLog($"Saved: {Path.GetFileName(p(2))}", LogKind.Success)
+        If item.Status = ItemStatus.Done Then CompleteItem(item)
+    End Sub
+
+    Private Shared Sub MarkDone(item As QueueItem)
+        item.Status = ItemStatus.Done
+        item.Detail = ""
+        item.Percent = 100
+        item.SpeedText = "" : item.EtaText = ""
+    End Sub
+
+    Private Sub CompleteItem(item As QueueItem)
+        PostLog($"Saved: {Path.GetFileName(item.FilePath)}", LogKind.Success)
+        _ui.Post(Sub(state) RaiseEvent ItemCompleted(item), Nothing)
+    End Sub
+
+    ''' <summary>Silence trimming and square cover; problems here never fail the song.</summary>
+    Private Async Function PostProcessAsync(item As QueueItem, o As DownloadOptions, ct As CancellationToken) As Task
+        Dim file = item.FilePath
+        If o.TrimSilence AndAlso Not ct.IsCancellationRequested Then
+            SetDetail(item, "Trimming silence…")
+            Try
+                Dim removed = Await AudioPostProcessor.TrimSilenceAsync(o.FfmpegPath, file, ct)
+                If removed > 0 Then PostLog($"Trimmed {removed:0.0} s of silence: {Path.GetFileName(file)}", LogKind.Detail)
+            Catch ex As Exception When Not ct.IsCancellationRequested
+                PostLog($"Could not trim silence in {Path.GetFileName(file)}: {ex.Message}", LogKind.Warning)
+            End Try
+        End If
+        If o.SquareCover AndAlso o.EmbedThumbnail AndAlso Not ct.IsCancellationRequested Then
+            SetDetail(item, "Squaring cover…")
+            Try
+                Await AudioPostProcessor.SquareCoverAsync(o.FfmpegPath, file, ct)
+            Catch ex As Exception When Not ct.IsCancellationRequested
+                PostLog($"Could not crop the cover of {Path.GetFileName(file)}: {ex.Message}", LogKind.Warning)
+            End Try
+        End If
+        SyncLock _sync
+            MarkDone(item)
+        End SyncLock
+        PostChanged(item)
+        ReportOverall()
+        CompleteItem(item)
+    End Function
+
+    Private Sub SetDetail(item As QueueItem, text As String)
+        SyncLock _sync
+            item.Detail = text
+        End SyncLock
+        PostChanged(item)
     End Sub
 
     Private Sub HandleError(j As Job, line As String)

@@ -163,6 +163,11 @@ Public Module Theme
                 Else
                     chk.FlatStyle = FlatStyle.Standard
                 End If
+            Case TypeOf c Is PickListView
+                DirectCast(c, PickListView).Palette = p
+                SetNativeTheme(c, p.IsDark)
+            Case TypeOf c Is PictureBox
+                c.BackColor = p.Input
             Case TypeOf c Is QueueListView
                 DirectCast(c, QueueListView).Palette = p
                 SetNativeTheme(c, p.IsDark)

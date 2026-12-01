@@ -32,7 +32,7 @@ jobs:
           "tag=v$v"    >> $env:GITHUB_OUTPUT
 
       - name: Publish
-        run: dotnet publish "Music Downloader/Music Downloader.vbproj" -c Release -r win-x64 --self-contained false -o publish
+        run: dotnet publish "Music Downloader/Music Downloader.vbproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
 
       - name: Zip
         shell: pwsh
@@ -50,5 +50,5 @@ jobs:
           } else {
             gh release create $tag MusicDownloader-win-x64.zip --target $env:GITHUB_SHA `
               --title "Music Downloader ${{ steps.ver.outputs.version }}" `
-              --notes "Unzip into a folder you can write to and run Music Downloader.exe (needs the .NET 10 Desktop Runtime, x64). Installed copies update themselves. See CHANGES.md for what's new."
+              --notes "Unzip into a folder you can write to and run Music Downloader.exe – one file, nothing else to install. Installed copies update themselves. See CHANGES.md for what's new."
           }

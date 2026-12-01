@@ -83,6 +83,22 @@ Partial Class Form1
         lblStatus = New ToolStripStatusLabel()
         lblTools = New ToolStripStatusLabel()
         tipMain = New ToolTip(components)
+        flowNav = New FlowLayoutPanel()
+        btnSearch = New ThemedButton()
+        btnHistory = New ThemedButton()
+        btnFollowed = New ThemedButton()
+        btnSettings = New ThemedButton()
+        chkTrimSilence = New ThemedCheckBox()
+        chkPreviewPlaylists = New ThemedCheckBox()
+        miEditTags = New ToolStripMenuItem()
+        niTray = New NotifyIcon(components)
+        cmsTray = New ContextMenuStrip(components)
+        miTrayShow = New ToolStripMenuItem()
+        miTrayCheck = New ToolStripMenuItem()
+        miTraySep = New ToolStripSeparator()
+        miTrayExit = New ToolStripMenuItem()
+        flowNav.SuspendLayout()
+        cmsTray.SuspendLayout()
         tlpRoot.SuspendLayout()
         tlpHeader.SuspendLayout()
         tlpLinks.SuspendLayout()
@@ -132,10 +148,13 @@ Partial Class Form1
         ' tlpHeader
         '
         tlpHeader.AutoSize = True
-        tlpHeader.ColumnCount = 1
+        tlpHeader.ColumnCount = 2
         tlpHeader.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100F))
+        tlpHeader.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         tlpHeader.Controls.Add(lblTitle, 0, 0)
         tlpHeader.Controls.Add(lblSubtitle, 0, 1)
+        tlpHeader.Controls.Add(flowNav, 1, 0)
+        tlpHeader.SetRowSpan(flowNav, 2)
         tlpHeader.Dock = DockStyle.Fill
         tlpHeader.Margin = New Padding(0, 0, 0, 6)
         tlpHeader.Name = "tlpHeader"
@@ -144,6 +163,54 @@ Partial Class Form1
         tlpHeader.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpHeader.TabIndex = 0
         '
+        ' flowNav
+        ' 
+        flowNav.Anchor = AnchorStyles.Right
+        flowNav.AutoSize = True
+        flowNav.Controls.Add(btnSearch)
+        flowNav.Controls.Add(btnHistory)
+        flowNav.Controls.Add(btnFollowed)
+        flowNav.Controls.Add(btnSettings)
+        flowNav.Margin = New Padding(12, 0, 0, 0)
+        flowNav.Name = "flowNav"
+        flowNav.TabIndex = 2
+        flowNav.WrapContents = False
+        ' 
+        ' btnSearch
+        ' 
+        btnSearch.Margin = New Padding(0, 0, 6, 0)
+        btnSearch.Name = "btnSearch"
+        btnSearch.Size = New Size(96, 32)
+        btnSearch.TabIndex = 0
+        btnSearch.Text = "Search…"
+        tipMain.SetToolTip(btnSearch, "Search YouTube and pick songs (Ctrl+F)")
+        ' 
+        ' btnHistory
+        ' 
+        btnHistory.Margin = New Padding(0, 0, 6, 0)
+        btnHistory.Name = "btnHistory"
+        btnHistory.Size = New Size(90, 32)
+        btnHistory.TabIndex = 1
+        btnHistory.Text = "History"
+        tipMain.SetToolTip(btnHistory, "Everything you downloaded (Ctrl+H)")
+        ' 
+        ' btnFollowed
+        ' 
+        btnFollowed.Margin = New Padding(0, 0, 6, 0)
+        btnFollowed.Name = "btnFollowed"
+        btnFollowed.Size = New Size(96, 32)
+        btnFollowed.TabIndex = 2
+        btnFollowed.Text = "Followed"
+        tipMain.SetToolTip(btnFollowed, "Playlists and channels that download new songs automatically")
+        ' 
+        ' btnSettings
+        ' 
+        btnSettings.Margin = New Padding(0)
+        btnSettings.Name = "btnSettings"
+        btnSettings.Size = New Size(90, 32)
+        btnSettings.TabIndex = 3
+        btnSettings.Text = "Settings"
+        ' 
         ' lblTitle
         '
         lblTitle.AutoSize = True
@@ -160,7 +227,7 @@ Partial Class Form1
         lblSubtitle.Name = "lblSubtitle"
         lblSubtitle.TabIndex = 1
         lblSubtitle.Tag = "muted"
-        lblSubtitle.Text = "Paste links (YouTube, SoundCloud, Bandcamp, playlists…) or song names — one per line. Drag && drop works too."
+        lblSubtitle.Text = "Paste links or song names, one per line — or use Search."
         '
         ' tlpLinks
         '
@@ -341,7 +408,9 @@ Partial Class Form1
         flowChecks.AutoSize = True
         flowChecks.Controls.Add(chkEmbedThumb)
         flowChecks.Controls.Add(chkAddMetadata)
+        flowChecks.Controls.Add(chkTrimSilence)
         flowChecks.Controls.Add(chkPlaylistFolder)
+        flowChecks.Controls.Add(chkPreviewPlaylists)
         flowChecks.Controls.Add(chkSkipDownloaded)
         flowChecks.Dock = DockStyle.Fill
         flowChecks.Margin = New Padding(0, 0, 0, 6)
@@ -359,11 +428,12 @@ Partial Class Form1
         '
         ' chkAddMetadata
         '
+        tipMain.SetToolTip(chkAddMetadata, "Title, artist and album tags. 'Artist - Song (Official Video)' becomes artist 'Artist', title 'Song'")
         chkAddMetadata.AutoSize = True
         chkAddMetadata.Margin = New Padding(0, 3, 16, 3)
         chkAddMetadata.Name = "chkAddMetadata"
         chkAddMetadata.TabIndex = 1
-        chkAddMetadata.Text = "Tags (title, artist…)"
+        chkAddMetadata.Text = "Clean tags"
         '
         ' chkPlaylistFolder
         '
@@ -371,15 +441,33 @@ Partial Class Form1
         chkPlaylistFolder.Margin = New Padding(0, 3, 16, 3)
         chkPlaylistFolder.Name = "chkPlaylistFolder"
         chkPlaylistFolder.TabIndex = 2
-        chkPlaylistFolder.Text = "Playlists in own folder"
+        chkPlaylistFolder.Text = "Playlist folders"
         '
         ' chkSkipDownloaded
         '
         chkSkipDownloaded.AutoSize = True
         chkSkipDownloaded.Margin = New Padding(0, 3, 0, 3)
+        ' 
+        ' chkTrimSilence
+        ' 
+        chkTrimSilence.AutoSize = True
+        chkTrimSilence.Margin = New Padding(0, 3, 16, 3)
+        chkTrimSilence.Name = "chkTrimSilence"
+        chkTrimSilence.TabIndex = 5
+        chkTrimSilence.Text = "Trim silence"
+        tipMain.SetToolTip(chkTrimSilence, "Remove silence at the start and end of each song (lossless, no re-encoding)")
+        ' 
+        ' chkPreviewPlaylists
+        ' 
+        chkPreviewPlaylists.AutoSize = True
+        chkPreviewPlaylists.Margin = New Padding(0, 3, 16, 3)
+        chkPreviewPlaylists.Name = "chkPreviewPlaylists"
+        chkPreviewPlaylists.TabIndex = 6
+        chkPreviewPlaylists.Text = "Preview playlists"
+        tipMain.SetToolTip(chkPreviewPlaylists, "Show the songs of a playlist first so you can untick the ones you don't want")
         chkSkipDownloaded.Name = "chkSkipDownloaded"
         chkSkipDownloaded.TabIndex = 3
-        chkSkipDownloaded.Text = "Skip songs downloaded before"
+        chkSkipDownloaded.Text = "Skip downloaded"
         tipMain.SetToolTip(chkSkipDownloaded, "Remembers every downloaded song so it is not downloaded twice")
         '
         ' chkAutoUpdate
@@ -593,7 +681,7 @@ Partial Class Form1
         '
         ' cmsQueue
         '
-        cmsQueue.Items.AddRange(New ToolStripItem() {miOpenFile, miShowInFolder, miCopyLink, miShowError, miSep1, miRetryItem, miRemoveItem})
+        cmsQueue.Items.AddRange(New ToolStripItem() {miOpenFile, miShowInFolder, miEditTags, miCopyLink, miShowError, miSep1, miRetryItem, miRemoveItem})
         cmsQueue.Name = "cmsQueue"
         '
         ' miOpenFile
@@ -630,6 +718,41 @@ Partial Class Form1
         miRemoveItem.Name = "miRemoveItem"
         miRemoveItem.ShortcutKeyDisplayString = "Del"
         miRemoveItem.Text = "Remove from list"
+        ' 
+        ' miEditTags
+        ' 
+        miEditTags.Name = "miEditTags"
+        miEditTags.Text = "Edit tags…"
+        ' 
+        ' niTray
+        ' 
+        niTray.ContextMenuStrip = cmsTray
+        niTray.Text = "Music Downloader"
+        ' 
+        ' cmsTray
+        ' 
+        cmsTray.Items.AddRange(New ToolStripItem() {miTrayShow, miTrayCheck, miTraySep, miTrayExit})
+        cmsTray.Name = "cmsTray"
+        ' 
+        ' miTrayShow
+        ' 
+        miTrayShow.Font = New Font("Segoe UI", 9F, FontStyle.Bold)
+        miTrayShow.Name = "miTrayShow"
+        miTrayShow.Text = "Show Music Downloader"
+        ' 
+        ' miTrayCheck
+        ' 
+        miTrayCheck.Name = "miTrayCheck"
+        miTrayCheck.Text = "Check followed playlists now"
+        ' 
+        ' miTraySep
+        ' 
+        miTraySep.Name = "miTraySep"
+        ' 
+        ' miTrayExit
+        ' 
+        miTrayExit.Name = "miTrayExit"
+        miTrayExit.Text = "Exit"
         '
         ' tlpOverall
         '
@@ -725,6 +848,8 @@ Partial Class Form1
         Text = "Music Downloader"
         tlpRoot.ResumeLayout(False)
         tlpRoot.PerformLayout()
+        flowNav.ResumeLayout(False)
+        cmsTray.ResumeLayout(False)
         tlpHeader.ResumeLayout(False)
         tlpHeader.PerformLayout()
         tlpLinks.ResumeLayout(False)
@@ -749,6 +874,20 @@ Partial Class Form1
 
     Friend WithEvents tlpRoot As TableLayoutPanel
     Friend WithEvents tlpHeader As TableLayoutPanel
+    Friend WithEvents flowNav As FlowLayoutPanel
+    Friend WithEvents btnSearch As ThemedButton
+    Friend WithEvents btnHistory As ThemedButton
+    Friend WithEvents btnFollowed As ThemedButton
+    Friend WithEvents btnSettings As ThemedButton
+    Friend WithEvents chkTrimSilence As ThemedCheckBox
+    Friend WithEvents chkPreviewPlaylists As ThemedCheckBox
+    Friend WithEvents miEditTags As ToolStripMenuItem
+    Friend WithEvents niTray As NotifyIcon
+    Friend WithEvents cmsTray As ContextMenuStrip
+    Friend WithEvents miTrayShow As ToolStripMenuItem
+    Friend WithEvents miTrayCheck As ToolStripMenuItem
+    Friend WithEvents miTraySep As ToolStripSeparator
+    Friend WithEvents miTrayExit As ToolStripMenuItem
     Friend WithEvents lblTitle As Label
     Friend WithEvents lblSubtitle As Label
     Friend WithEvents tlpLinks As TableLayoutPanel

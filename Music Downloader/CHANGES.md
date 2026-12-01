@@ -1,3 +1,29 @@
+# Music Downloader 2.0.1
+
+## New
+- **Search** button (Ctrl+F): search YouTube inside the app, see thumbnails, channel and length,
+  tick songs and add them to the list or download them right away.
+- **Playlist preview** (option "Preview playlists"): before a playlist downloads you see all its songs
+  and can untick the ones you don't want. Only the ticked songs are downloaded (into the playlist folder).
+- **Followed playlists**: follow a playlist, album or channel; new songs are downloaded automatically
+  (every 1–24 hours, set in Settings) while the app runs – also when it is hidden in the tray.
+  When following you choose whether the songs already in it are downloaded too.
+- **History** (Ctrl+H): everything you downloaded – search, play, show in folder, edit tags,
+  download again, remove (optionally allowing a song to be downloaded again).
+- **Tag editor**: title, artist, album, album artist, year, track, genre and cover
+  (change / make square / remove). Right-click a finished song or use History.
+- **Clean tags**: "Artist - Song (Official Video)" is tagged as artist "Artist", title "Song";
+  "(Official Video)", "(Lyrics)", "[HD]" etc. are removed. "Artist - Title" file names use the clean values.
+- **Square cover art** (Settings, on by default): wide YouTube thumbnails are cropped to a square.
+- **Trim silence**: removes silence at the start and end of songs – lossless (no re-encoding),
+  low memory, works for every format and length.
+- **Tray icon**: minimize (or optionally close) to the tray; Windows notifications when downloads
+  finish or followed playlists bring new songs.
+- **Settings** window.
+- **One-file version**: a single Music Downloader.exe with .NET included – nothing to install.
+
+---
+
 # Music Downloader 2.0 – what changed
 
 ## New look
