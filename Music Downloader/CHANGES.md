@@ -1,0 +1,56 @@
+# Music Downloader 2.0 – what changed
+
+## New look
+- Resizable window (remembers size/position) with a clean, scalable layout; sharp on high-DPI screens.
+- Download **queue list**: one row per song with status, progress bar, speed and time left.
+- Overall progress bar + "3 of 12 done" counter.
+- Full **dark / light theme** that follows Windows (switches live), including a dark title bar.
+- Custom-drawn rounded buttons, checkboxes and drop-downs so dark mode has no white boxes,
+  white arrows or blue highlights; disabled buttons stay readable.
+- Log hidden behind "Show log", coloured (errors red, success green).
+- Status bar shows the installed yt-dlp / ffmpeg / Deno versions.
+
+## New features
+- **The app updates itself** from GitHub Releases (polemarxos/Music-Downloader): new versions are
+  downloaded in the background and installed when you close the app, or right away with "Restart now".
+- **Automatic tool updates**: yt-dlp, ffmpeg and Deno are checked at start-up and every 6 hours
+  and updated automatically (never while a download is running – it waits until the batch ends).
+  Can be turned off with "Auto-update tools"; "Check for updates" does it on demand.
+- **Deno** is installed automatically – yt-dlp needs it for full YouTube support since 2025.11.
+- Download **2–4 links at the same time** ("At once").
+- **Playlists go into their own folder**.
+- **Skip songs downloaded before** (download history in %LocalAppData%\MusicDownloader).
+- **Retry failed** button + right-click menu: Play file, Show in folder, Copy link, Show error, Retry, Remove.
+- File name options: "Title", "Artist - Title", "Number - Title".
+- Type a **song name** instead of a link → downloads the first YouTube result.
+- Paste / Import .txt buttons, drag & drop of links, .txt and .url files, Ctrl+Enter to start.
+- "best" format = keep the original audio without re-encoding.
+- Taskbar flashes when a batch finishes in the background.
+- **Login from** (browser or cookies.txt): lets yt-dlp use your login – needed for personalized
+  SoundCloud mixes (discover/sets/personalized-tracks…), private, age-restricted or members-only videos.
+  Errors caused by a missing login now say so and tell you what to do.
+
+## Bugs fixed
+- "Arithmetic operation resulted in an overflow" when drawing themed controls (Byte maths in colour blending).
+- Crash when a tool download failed (exception thrown inside WebClient's completed event).
+- UI controls were read from a background thread during downloads.
+- Errors inside the download loop were silently lost (Async Sub); "completed successfully" was shown even when songs failed.
+- Cancel killed *every* yt-dlp.exe on the PC and left ffmpeg running – now only our own process tree is stopped.
+- Progress counted thumbnails/fragments as songs; overall progress jumped around.
+- "Update" button could hang (read output after waiting for exit, never read stderr).
+- settings.xml / tools were written next to the .exe (fails in Program Files) – now in %LocalAppData%\MusicDownloader
+  (old settings and tools are migrated automatically).
+- Tool updates are downloaded to a temp file and verified before replacing the old one.
+- Quality setting is disabled for lossless formats, cover art for wav (which can't hold it).
+- Song files no longer get the upload date as their "modified" date.
+- Greek / any non-English titles handled via UTF-8 end to end.
+- Unhandled errors show a message and are written to error.log instead of closing the app.
+- Removed the unused System.Management package.
+
+## Code structure
+- `Core/DownloadService.vb` – runs yt-dlp, turns its output into per-song events (UI-independent).
+- `Core/ToolsManager.vb` – install / version-check / update of yt-dlp, ffmpeg, Deno.
+- `Core/AppSettings.vb` – JSON settings.
+- `Core/Helpers.vb` – formatting and process helpers.
+- `UI/Theme.vb`, `UI/Controls.vb`, `UI/ThemedControls.vb` – theme, owner-drawn queue list, slim progress bar.
+- `Form1.vb` – only UI logic. The layout is still editable in the Visual Studio designer.
