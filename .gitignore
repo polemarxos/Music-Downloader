@@ -9,3 +9,10 @@
 *.user
 *.suo
 *.rsuser
+
+## Files the app creates next to the exe
+tools/
+update/
+settings.json
+download-archive.txt
+error.log

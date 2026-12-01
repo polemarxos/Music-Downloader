@@ -30,15 +30,55 @@ Public Class AppSettings
     Public Property WindowHeight As Integer = 0
     Public Property WindowMaximized As Boolean = False
 
-    Public Shared ReadOnly Property DataFolder As String =
+    ''' <summary>Fallback location when the app folder is read-only (e.g. Program Files).</summary>
+    Public Shared ReadOnly Property LocalDataFolder As String =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MusicDownloader")
+
+    ''' <summary>The folder of Music Downloader.exe.</summary>
+    Public Shared ReadOnly Property AppFolder As String = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)
+
+    ''' <summary>Where every file the app creates goes: the app folder if writable, otherwise LocalDataFolder.</summary>
+    Public Shared ReadOnly Property DataFolder As String = If(IsWritable(AppFolder), AppFolder, LocalDataFolder)
+
+    Public Shared ReadOnly Property UsingFallbackFolder As Boolean =
+        Not String.Equals(DataFolder, AppFolder, StringComparison.OrdinalIgnoreCase)
 
     Public Shared ReadOnly Property SettingsFile As String = Path.Combine(DataFolder, "settings.json")
     Public Shared ReadOnly Property ArchiveFile As String = Path.Combine(DataFolder, "download-archive.txt")
 
     Private Shared ReadOnly JsonOptions As New JsonSerializerOptions With {.WriteIndented = True}
 
+    ''' <summary>Creates the folder if needed and checks that files can be written in it.</summary>
+    Public Shared Function IsWritable(folder As String) As Boolean
+        Try
+            Directory.CreateDirectory(folder)
+            Dim probe = Path.Combine(folder, $".write-test-{Guid.NewGuid():N}")
+            File.WriteAllText(probe, "x")
+            File.Delete(probe)
+            Return True
+        Catch
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>Brings settings and download history over from the other location (once), so nothing is lost.</summary>
+    Private Shared Sub MigrateFromOtherFolder()
+        Dim other = If(UsingFallbackFolder, AppFolder, LocalDataFolder)
+        For Each name In {"settings.json", "download-archive.txt"}
+            Try
+                Dim src = Path.Combine(other, name)
+                Dim dst = Path.Combine(DataFolder, name)
+                If File.Exists(src) AndAlso Not File.Exists(dst) Then
+                    Directory.CreateDirectory(DataFolder)
+                    File.Copy(src, dst)
+                End If
+            Catch
+            End Try
+        Next
+    End Sub
+
     Public Shared Function Load() As AppSettings
+        MigrateFromOtherFolder()
         Try
             If File.Exists(SettingsFile) Then
                 Dim s = JsonSerializer.Deserialize(Of AppSettings)(File.ReadAllText(SettingsFile), JsonOptions)

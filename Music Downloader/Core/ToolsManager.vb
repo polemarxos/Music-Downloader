@@ -59,7 +59,7 @@ Public Class ToolsManager
 
     ''' <summary>Preferred: "tools" next to the exe. Fallback (folder not writable): %LocalAppData%\MusicDownloader\tools.</summary>
     Public Shared ReadOnly Property AppToolsFolder As String = Path.Combine(AppContext.BaseDirectory, "tools")
-    Public Shared ReadOnly Property FallbackToolsFolder As String = Path.Combine(AppSettings.DataFolder, "tools")
+    Public Shared ReadOnly Property FallbackToolsFolder As String = Path.Combine(AppSettings.LocalDataFolder, "tools")
 
     Public ReadOnly Property ToolsFolder As String
     Public ReadOnly Property UsingFallbackFolder As Boolean

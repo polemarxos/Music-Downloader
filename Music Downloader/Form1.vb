@@ -133,8 +133,8 @@ Public Class Form1
         Dim progress As New Progress(Of ToolProgress)(AddressOf ShowToolProgress)
         Try
             _tools.MigrateOldTools()
-            If _tools.UsingFallbackFolder Then
-                Log($"The app folder is read-only, so tools are kept in {_tools.ToolsFolder}", LogKind.Info)
+            If AppSettings.UsingFallbackFolder OrElse _tools.UsingFallbackFolder Then
+                Log($"The app folder is read-only, so the app's files are kept in {AppSettings.LocalDataFolder}", LogKind.Info)
             End If
 
             ' 1) Install anything that is missing
