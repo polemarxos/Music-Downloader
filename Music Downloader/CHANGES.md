@@ -38,8 +38,9 @@
 - Cancel killed *every* yt-dlp.exe on the PC and left ffmpeg running – now only our own process tree is stopped.
 - Progress counted thumbnails/fragments as songs; overall progress jumped around.
 - "Update" button could hang (read output after waiting for exit, never read stderr).
-- settings.xml / tools were written next to the .exe (fails in Program Files) – now in %LocalAppData%\MusicDownloader
-  (old settings and tools are migrated automatically).
+- settings.xml was written next to the .exe (fails in Program Files) – settings now live in %LocalAppData%\MusicDownloader.
+- Tools (yt-dlp, ffmpeg, Deno) go to the "tools" folder next to the exe; if that folder is read-only they go to
+  %LocalAppData%\MusicDownloader\tools instead. Existing tools are copied over, not downloaded again.
 - Tool updates are downloaded to a temp file and verified before replacing the old one.
 - Quality setting is disabled for lossless formats, cover art for wav (which can't hold it).
 - Song files no longer get the upload date as their "modified" date.

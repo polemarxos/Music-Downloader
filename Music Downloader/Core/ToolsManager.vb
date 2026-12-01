@@ -57,11 +57,44 @@ Public Class ToolsManager
     Private Shared ReadOnly Http As HttpClient = CreateClient(True)
     Private Shared ReadOnly HttpNoRedirect As HttpClient = CreateClient(False)
 
-    Public ReadOnly Property ToolsFolder As String = Path.Combine(AppSettings.DataFolder, "tools")
-    Public ReadOnly Property YtDlpPath As String = Path.Combine(ToolsFolder, "yt-dlp.exe")
-    Public ReadOnly Property FfmpegPath As String = Path.Combine(ToolsFolder, "ffmpeg.exe")
-    Public ReadOnly Property FfprobePath As String = Path.Combine(ToolsFolder, "ffprobe.exe")
-    Public ReadOnly Property DenoPath As String = Path.Combine(ToolsFolder, "deno.exe")
+    ''' <summary>Preferred: "tools" next to the exe. Fallback (folder not writable): %LocalAppData%\MusicDownloader\tools.</summary>
+    Public Shared ReadOnly Property AppToolsFolder As String = Path.Combine(AppContext.BaseDirectory, "tools")
+    Public Shared ReadOnly Property FallbackToolsFolder As String = Path.Combine(AppSettings.DataFolder, "tools")
+
+    Public ReadOnly Property ToolsFolder As String
+    Public ReadOnly Property UsingFallbackFolder As Boolean
+    Public ReadOnly Property YtDlpPath As String
+    Public ReadOnly Property FfmpegPath As String
+    Public ReadOnly Property FfprobePath As String
+    Public ReadOnly Property DenoPath As String
+
+    Private Shared ReadOnly ToolFileNames As String() = {"yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe", "deno.exe"}
+
+    Public Sub New()
+        If IsWritable(AppToolsFolder) Then
+            ToolsFolder = AppToolsFolder
+        Else
+            ToolsFolder = FallbackToolsFolder
+            UsingFallbackFolder = True
+        End If
+        YtDlpPath = Path.Combine(ToolsFolder, "yt-dlp.exe")
+        FfmpegPath = Path.Combine(ToolsFolder, "ffmpeg.exe")
+        FfprobePath = Path.Combine(ToolsFolder, "ffprobe.exe")
+        DenoPath = Path.Combine(ToolsFolder, "deno.exe")
+    End Sub
+
+    ''' <summary>Creates the folder if needed and checks that files can be written in it.</summary>
+    Private Shared Function IsWritable(folder As String) As Boolean
+        Try
+            Directory.CreateDirectory(folder)
+            Dim probe = Path.Combine(folder, $".write-test-{Guid.NewGuid():N}")
+            File.WriteAllText(probe, "x")
+            File.Delete(probe)
+            Return True
+        Catch
+            Return False
+        End Try
+    End Function
 
     Private Shared Function CreateClient(followRedirects As Boolean) As HttpClient
         Dim handler As New HttpClientHandler With {.AllowAutoRedirect = followRedirects}
@@ -91,14 +124,18 @@ Public Class ToolsManager
         Return File.Exists(ToolPath(kind))
     End Function
 
-    ''' <summary>Copies tools from the old location (exe folder\tools) so users don't re-download 100 MB.</summary>
+    ''' <summary>
+    ''' Copies tools that already exist in the other location into the folder in use,
+    ''' so switching folders doesn't mean downloading ~100 MB again.
+    ''' </summary>
     Public Sub MigrateOldTools()
         Try
-            Dim oldFolder = Path.Combine(AppContext.BaseDirectory, "tools")
-            If Not Directory.Exists(oldFolder) Then Return
+            Dim other = If(UsingFallbackFolder, AppToolsFolder, FallbackToolsFolder)
+            If String.Equals(Path.GetFullPath(other), Path.GetFullPath(ToolsFolder), StringComparison.OrdinalIgnoreCase) Then Return
+            If Not Directory.Exists(other) Then Return
             Directory.CreateDirectory(ToolsFolder)
-            For Each name In {"yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe", "deno.exe"}
-                Dim src = Path.Combine(oldFolder, name)
+            For Each name In ToolFileNames
+                Dim src = Path.Combine(other, name)
                 Dim dst = Path.Combine(ToolsFolder, name)
                 If File.Exists(src) AndAlso Not File.Exists(dst) Then File.Copy(src, dst)
             Next
