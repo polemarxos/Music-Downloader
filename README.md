@@ -20,7 +20,9 @@ Bandcamp and the other sites [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports
    unzip it to a folder you can write to (e.g. `D:\Apps\Music Downloader`) and run `Music Downloader.exe`.
 3. On first start the app downloads yt-dlp, ffmpeg and Deno by itself.
 
-Settings, tools and the download history are stored in `%LocalAppData%\MusicDownloader`.
+yt-dlp, ffmpeg and Deno are kept in the `tools` folder next to `Music Downloader.exe` (or in
+`%LocalAppData%\MusicDownloader\tools` if the app folder is read-only). Settings and the download history are stored in
+`%LocalAppData%\MusicDownloader`.
 
 ## Publishing a new version (self-update)
 1. Raise `<Version>` in `Music Downloader/Music Downloader.vbproj` (e.g. `2.0.1`) and push.
