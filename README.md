@@ -23,10 +23,9 @@ Bandcamp and the other sites [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports
 Settings, tools and the download history are stored in `%LocalAppData%\MusicDownloader`.
 
 ## Publishing a new version (self-update)
-1. Raise `<Version>` in `Music Downloader/Music Downloader.vbproj` (e.g. `2.0.1`).
-2. Publish: `dotnet publish "Music Downloader/Music Downloader.vbproj" -c Release -r win-x64 --self-contained false -o publish`
-3. Zip the contents of `publish` as **`MusicDownloader-win-x64.zip`**.
-4. Create a GitHub release with tag **`v2.0.1`** and attach the zip.
+1. Raise `<Version>` in `Music Downloader/Music Downloader.vbproj` (e.g. `2.0.1`) and push.
+2. On GitHub open **Actions → Build & Release → Run workflow**.
+   It builds the app, zips it as **`MusicDownloader-win-x64.zip`** and creates release **`v2.0.1`**.
 
 Running copies find the new release (at start-up and every 6 hours), download it and install it when the app is closed
 (or right away if the user chooses "Restart now").
