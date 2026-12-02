@@ -47,7 +47,8 @@ End Class
 ''' </summary>
 Public Class ToolsManager
 
-    Private Const YtDlpUrl As String = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
+    ' Unpackaged build: starts much faster than the self-extracting yt-dlp.exe (which unpacks itself on every run)
+    Private Const YtDlpZipUrl As String = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_win.zip"
     Private Const YtDlpLatestPage As String = "https://github.com/yt-dlp/yt-dlp/releases/latest"
     Private Const FfmpegZipUrl As String = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
     Private Const FfmpegVersionUrl As String = "https://www.gyan.dev/ffmpeg/builds/release-version"
@@ -64,13 +65,15 @@ Public Class ToolsManager
     Public ReadOnly Property ToolsFolder As String
     Public ReadOnly Property UsingFallbackFolder As Boolean
     Public ReadOnly Property YtDlpPath As String
+    ''' <summary>tools\yt-dlp: the unpackaged yt-dlp (yt-dlp.exe + _internal).</summary>
+    Public ReadOnly Property YtDlpFolder As String
     Public ReadOnly Property FfmpegPath As String
     Public ReadOnly Property FfprobePath As String
     ''' <summary>ffmpeg's player – used to listen to songs before downloading.</summary>
     Public ReadOnly Property FfplayPath As String
     Public ReadOnly Property DenoPath As String
 
-    Private Shared ReadOnly ToolFileNames As String() = {"yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe", "ffplay.exe", "deno.exe"}
+    Private Shared ReadOnly ToolFileNames As String() = {"ffmpeg.exe", "ffprobe.exe", "ffplay.exe", "deno.exe"}
 
     Public Sub New()
         If IsWritable(AppToolsFolder) Then
@@ -79,7 +82,8 @@ Public Class ToolsManager
             ToolsFolder = FallbackToolsFolder
             UsingFallbackFolder = True
         End If
-        YtDlpPath = Path.Combine(ToolsFolder, "yt-dlp.exe")
+        YtDlpFolder = Path.Combine(ToolsFolder, "yt-dlp")
+        YtDlpPath = Path.Combine(YtDlpFolder, "yt-dlp.exe")
         FfmpegPath = Path.Combine(ToolsFolder, "ffmpeg.exe")
         FfprobePath = Path.Combine(ToolsFolder, "ffprobe.exe")
         FfplayPath = Path.Combine(ToolsFolder, "ffplay.exe")
@@ -235,15 +239,30 @@ Public Class ToolsManager
         Dim name = DisplayName(kind)
         Select Case kind
             Case ToolKind.YtDlp
-                Dim tmp = YtDlpPath & ".download"
-                Await DownloadFileAsync(YtDlpUrl, tmp, name, progress, ct)
-                ' Sanity check: the new exe must run
-                Dim v = (Await ProcessRunner.CaptureAsync(tmp, {"--version"}, 30000)).Trim()
-                If Not Regex.IsMatch(v, "^\d{4}\.\d") Then
-                    SafeDelete(tmp)
-                    Throw New InvalidDataException("Downloaded yt-dlp.exe did not run correctly.")
-                End If
-                File.Move(tmp, YtDlpPath, True)
+                Dim zip = Path.Combine(ToolsFolder, "yt-dlp.zip.download")
+                Dim staging = YtDlpFolder & ".new"
+                Await DownloadFileAsync(YtDlpZipUrl, zip, name, progress, ct)
+                progress?.Report(New ToolProgress("Extracting yt-dlp..."))
+                Try
+                    If Directory.Exists(staging) Then Directory.Delete(staging, True)
+                    Await Task.Run(Sub() ZipFile.ExtractToDirectory(zip, staging, True), ct)
+                    ' The zip may hold the files directly or inside one folder
+                    Dim exe = Directory.GetFiles(staging, "yt-dlp.exe", SearchOption.AllDirectories).FirstOrDefault()
+                    If exe Is Nothing Then Throw New InvalidDataException("yt-dlp.exe not found in the downloaded archive.")
+                    ' Sanity check: the new yt-dlp must run
+                    Dim v = (Await ProcessRunner.CaptureAsync(exe, {"--version"}, 60000)).Trim()
+                    If Not Regex.IsMatch(v, "^\d{4}\.\d") Then Throw New InvalidDataException("Downloaded yt-dlp did not run correctly.")
+                    Dim root = Path.GetDirectoryName(exe)
+                    If Directory.Exists(YtDlpFolder) Then Directory.Delete(YtDlpFolder, True)
+                    Directory.Move(root, YtDlpFolder)
+                Finally
+                    SafeDelete(zip)
+                    Try
+                        If Directory.Exists(staging) Then Directory.Delete(staging, True)
+                    Catch
+                    End Try
+                End Try
+                SafeDelete(Path.Combine(ToolsFolder, "yt-dlp.exe")) ' the old self-extracting version
 
             Case ToolKind.Ffmpeg
                 Dim zip = Path.Combine(ToolsFolder, "ffmpeg.zip.download")

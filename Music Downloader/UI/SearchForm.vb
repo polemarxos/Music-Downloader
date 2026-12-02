@@ -69,6 +69,7 @@ Public Class SearchForm
             If ct.IsCancellationRequested OrElse IsDisposed Then Return
             AddResults(first.Entries)
             ShowEmpty(If(first.Entries.Count = 0, "Nothing found.", Nothing))
+            If first.Entries.Count > 0 Then pnlPlayer.Prefetch(first.Entries(0)) ' the top result is the likeliest to be played
             If first.Entries.Count < FirstPage Then Return ' that was everything
 
             ' 2) Everything else – YouTube only answers once it has collected all pages
@@ -101,6 +102,21 @@ Public Class SearchForm
             lvResults.AddRow(New PickItem With {.ThumbUrl = m.ThumbnailUrl, .Data = m}, "", m.Title, m.Uploader, m.DurationText).ToolTipText = m.Url
         Next
         lvResults.EndUpdate()
+    End Sub
+
+    ' Selecting a song starts its look-up in the background (after a short pause, so arrowing
+    ' through the list doesn't start dozens of look-ups) – double-click / Play then starts quickly.
+    Private WithEvents _prefetchTimer As New System.Windows.Forms.Timer With {.Interval = 350}
+
+    Private Sub lvResults_SelectedIndexChanged(sender As Object, e As EventArgs) Handles lvResults.SelectedIndexChanged
+        _prefetchTimer.Stop()
+        _prefetchTimer.Start()
+    End Sub
+
+    Private Sub _prefetchTimer_Tick(sender As Object, e As EventArgs) Handles _prefetchTimer.Tick
+        _prefetchTimer.Stop()
+        Dim p = lvResults.SelectedPickItems().FirstOrDefault()
+        If p IsNot Nothing Then pnlPlayer.Prefetch(DirectCast(p.Data, MediaEntry))
     End Sub
 
     Private Sub SetSearching(value As Boolean)
@@ -186,6 +202,7 @@ Public Class SearchForm
 
     Private Sub SearchForm_FormClosed(sender As Object, e As FormClosedEventArgs) Handles Me.FormClosed
         _cts?.Cancel()
+        _prefetchTimer.Stop()
         pnlPlayer.StopPlayback()
     End Sub
 End Class

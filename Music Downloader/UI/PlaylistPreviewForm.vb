@@ -75,7 +75,23 @@ Public Class PlaylistPreviewForm
     End Function
 
     Private Sub PlaylistPreviewForm_FormClosed(sender As Object, e As FormClosedEventArgs) Handles Me.FormClosed
+        _prefetchTimer.Stop()
         pnlPlayer.StopPlayback()
+    End Sub
+
+    ' Selecting a song starts its look-up in the background (after a short pause, so arrowing
+    ' through the list doesn't start dozens of look-ups) – double-click / Play then starts quickly.
+    Private WithEvents _prefetchTimer As New System.Windows.Forms.Timer With {.Interval = 350}
+
+    Private Sub lvItems_SelectedIndexChanged(sender As Object, e As EventArgs) Handles lvItems.SelectedIndexChanged
+        _prefetchTimer.Stop()
+        _prefetchTimer.Start()
+    End Sub
+
+    Private Sub _prefetchTimer_Tick(sender As Object, e As EventArgs) Handles _prefetchTimer.Tick
+        _prefetchTimer.Stop()
+        Dim p = lvItems.SelectedPickItems().FirstOrDefault()
+        If p IsNot Nothing Then pnlPlayer.Prefetch(DirectCast(p.Data, MediaEntry))
     End Sub
 
     Private Sub UpdateCount()

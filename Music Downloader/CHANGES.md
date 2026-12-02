@@ -1,3 +1,14 @@
+# Music Downloader 2.4.0
+
+- **Songs start faster in Search and Playlist preview**:
+  - selecting a song already looks it up in the background (the slow part), so double-click / Play
+    starts much sooner; the top search result is prepared right away
+  - a song looked up once starts at once the next time (kept 2 hours), and jumping on the progress bar
+    no longer repeats the look-up
+- **yt-dlp starts faster everywhere** (search, listening, downloads): the app now uses yt-dlp's unpackaged
+  Windows build (`tools\yt-dlp\`) instead of the self-extracting yt-dlp.exe, which unpacked itself on
+  every start. It is downloaded once at the next start.
+
 # Music Downloader 2.3.1
 
 - Fixed: listening to songs failed with "Can't play this one: https://…googlevideo.com…".

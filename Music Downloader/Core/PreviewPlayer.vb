@@ -12,6 +12,9 @@ End Enum
 
 ''' <summary>
 ''' Listen to a song before downloading it.
+''' Speed: looking a song up (YouTube's JavaScript check) is the slow part, so it is done in advance
+''' as soon as a song is selected (<see cref="Prefetch"/>) and the result is kept for 2 hours; playing
+''' and jumping then only need to fetch the audio (yt-dlp --load-info-json).
 ''' yt-dlp fetches the audio itself and writes it to its output ("-o -"); that is piped straight into
 ''' ffplay (part of ffmpeg), which plays it without a window. yt-dlp has to do the fetching: YouTube
 ''' refuses its audio addresses to plain players (403) – they need yt-dlp's headers and chunked requests.
@@ -34,6 +37,13 @@ Public Class PreviewPlayer
     Private _startAt As Double
     Private _generation As Integer
 
+    ' Song look-ups (yt-dlp -J), by page address: in progress or finished. UI thread only.
+    Private ReadOnly _infos As New Dictionary(Of String, (Job As Task(Of String), Made As DateTime))
+    Private Shared ReadOnly LookupGate As New SemaphoreSlim(2)
+    Private Shared ReadOnly InfoFolder As String = Path.Combine(Path.GetTempPath(), "MusicDownloader", "preview")
+    Private Shared ReadOnly InfoLifetime As TimeSpan = TimeSpan.FromHours(2)
+    Public Const PreviewFormat As String = "bestaudio[ext=webm]/bestaudio/best"
+
     Public ReadOnly Property State As PreviewState = PreviewState.Idle
     Public ReadOnly Property Current As MediaEntry
 
@@ -42,6 +52,86 @@ Public Class PreviewPlayer
         _ui = If(SynchronizationContext.Current, New SynchronizationContext())
         _options = options
         _ffplay = ffplayPath
+        CleanOldLookups()
+    End Sub
+
+    ''' <summary>Starts looking the song up in the background so that Play starts quickly. Call on the UI thread.</summary>
+    Public Sub Prefetch(entry As MediaEntry)
+        If entry Is Nothing OrElse String.IsNullOrEmpty(entry.Url) OrElse Not IsAvailable Then Return
+        Dim job = GetInfoAsync(entry.Url)
+        job.ContinueWith(Sub(t)
+                             Dim ignored = t.Exception ' a failed look-up is reported when the song is played
+                         End Sub, TaskContinuationOptions.OnlyOnFaulted)
+    End Sub
+
+    ''' <summary>The saved look-up of a song (path of its info JSON): reused, waited for, or started.</summary>
+    Private Function GetInfoAsync(pageUrl As String) As Task(Of String)
+        Dim known As (Job As Task(Of String), Made As DateTime) = Nothing
+        If _infos.TryGetValue(pageUrl, known) Then
+            Dim usable = Not known.Job.IsFaulted AndAlso Not known.Job.IsCanceled AndAlso
+                         (Not known.Job.IsCompleted OrElse DateTime.UtcNow - known.Made < InfoLifetime)
+            If usable Then Return known.Job
+            _infos.Remove(pageUrl)
+        End If
+        Dim job = LookUpAsync(pageUrl)
+        _infos(pageUrl) = (job, DateTime.UtcNow)
+        Return job
+    End Function
+
+    Private Sub ForgetLookup(pageUrl As String)
+        If pageUrl IsNot Nothing Then _infos.Remove(pageUrl)
+    End Sub
+
+    ''' <summary>Runs yt-dlp -J for one song and saves the result to a temp file.</summary>
+    Private Async Function LookUpAsync(pageUrl As String) As Task(Of String)
+        Await LookupGate.WaitAsync()
+        Try
+            Dim psi As New ProcessStartInfo(_options.YtDlpPath) With {
+                .UseShellExecute = False, .CreateNoWindow = True,
+                .RedirectStandardOutput = True, .RedirectStandardError = True,
+                .StandardOutputEncoding = Encoding.UTF8, .StandardErrorEncoding = Encoding.UTF8}
+            psi.Environment("PYTHONIOENCODING") = "utf-8"
+            AddArgs(psi, CommonArgs())
+            AddArgs(psi, BuildInfoArgs(pageUrl))
+            Using p As New Process With {.StartInfo = psi}
+                p.Start()
+                Dim outTask = p.StandardOutput.ReadToEndAsync()
+                Dim errTask = p.StandardError.ReadToEndAsync()
+                Await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(90))
+                Dim json = Await outTask
+                If Not json.TrimStart().StartsWith("{") Then
+                    Throw New InvalidOperationException(FriendlyError(Await errTask, "No playable audio found."))
+                End If
+                Directory.CreateDirectory(InfoFolder)
+                Dim file = Path.Combine(InfoFolder, Guid.NewGuid().ToString("N") & ".json")
+                Await IO.File.WriteAllTextAsync(file, json)
+                Return file
+            End Using
+        Finally
+            LookupGate.Release()
+        End Try
+    End Function
+
+    Private Shared Sub CleanOldLookups()
+        Try
+            If Not Directory.Exists(InfoFolder) Then Return
+            For Each f In Directory.GetFiles(InfoFolder, "*.json")
+                If DateTime.UtcNow - IO.File.GetLastWriteTimeUtc(f) > TimeSpan.FromHours(3) Then IO.File.Delete(f)
+            Next
+        Catch
+        End Try
+    End Sub
+
+    Private Function CommonArgs() As List(Of String)
+        Dim common As New System.Collections.ObjectModel.Collection(Of String)
+        DownloadService.AddCommonArgs(common, _options) ' login + JavaScript runtime, like downloads
+        Return common.ToList()
+    End Function
+
+    Private Shared Sub AddArgs(psi As ProcessStartInfo, args As IEnumerable(Of String))
+        For Each a In args
+            psi.ArgumentList.Add(a)
+        Next
     End Sub
 
     Public ReadOnly Property IsAvailable As Boolean
@@ -116,20 +206,18 @@ Public Class PreviewPlayer
 
     ' ---- the pipeline: yt-dlp (fetch) -> pipe -> ffplay (play) -------------------------
     Private Async Function StartPipelineAsync(pageUrl As String, startSeconds As Double, gen As Integer, ct As CancellationToken) As Task
+        ' 0) the look-up (usually already done by Prefetch while the song was selected)
+        Dim infoFile = Await GetInfoAsync(pageUrl)
+        If gen <> _generation OrElse ct.IsCancellationRequested Then Return
+
         ' 1) yt-dlp writes the audio to its standard output
         Dim dlInfo As New ProcessStartInfo(_options.YtDlpPath) With {
             .UseShellExecute = False, .CreateNoWindow = True,
             .RedirectStandardOutput = True, .RedirectStandardError = True,
             .StandardErrorEncoding = Encoding.UTF8}
         dlInfo.Environment("PYTHONIOENCODING") = "utf-8"
-        Dim common As New System.Collections.ObjectModel.Collection(Of String)
-        DownloadService.AddCommonArgs(common, _options) ' login + JavaScript runtime, like downloads
-        For Each a In common
-            dlInfo.ArgumentList.Add(a)
-        Next
-        For Each a In BuildStreamArgs(pageUrl)
-            dlInfo.ArgumentList.Add(a)
-        Next
+        AddArgs(dlInfo, CommonArgs())
+        AddArgs(dlInfo, BuildStreamArgs(infoFile))
 
         Dim dlErrors As New StringBuilder()
         Dim dl As New Process With {.StartInfo = dlInfo}
@@ -166,6 +254,7 @@ Public Class PreviewPlayer
             SyncLock dlErrors
                 text = dlErrors.ToString()
             End SyncLock
+            ForgetLookup(pageUrl) ' maybe out of date – look it up again next time
             Throw New InvalidOperationException(FriendlyError(text, "No playable audio found."))
         End If
         If gen <> _generation Then Return
@@ -224,6 +313,7 @@ Public Class PreviewPlayer
         KillProcesses()
         SetState(PreviewState.Idle)
         If Not quick Then Return
+        ForgetLookup(Current?.Url) ' maybe out of date – look it up again next time
         Dim text As String
         SyncLock dlErrors
             text = dlErrors.ToString()
@@ -251,11 +341,17 @@ Public Class PreviewPlayer
         Return If(last, fallback)
     End Function
 
-    ''' <summary>yt-dlp arguments that write one song's audio to standard output (nothing saved).</summary>
-    Public Shared Function BuildStreamArgs(pageUrl As String) As List(Of String)
+    ''' <summary>yt-dlp arguments that look one song up and print its info as JSON (nothing downloaded).</summary>
+    Public Shared Function BuildInfoArgs(pageUrl As String) As List(Of String)
         Return New List(Of String) From {
-            "-f", "bestaudio[ext=webm]/bestaudio/best", "-o", "-", "--no-playlist", "--no-part",
-            "--quiet", "--no-warnings", "--no-progress", "--encoding", "utf-8", "--", pageUrl}
+            "-J", "-f", PreviewFormat, "--no-playlist", "--no-warnings", "--encoding", "utf-8", "--", pageUrl}
+    End Function
+
+    ''' <summary>yt-dlp arguments that write the audio of a looked-up song to standard output (nothing saved).</summary>
+    Public Shared Function BuildStreamArgs(infoFile As String) As List(Of String)
+        Return New List(Of String) From {
+            "--load-info-json", infoFile, "-f", PreviewFormat, "-o", "-", "--no-part",
+            "--quiet", "--no-warnings", "--no-progress", "--encoding", "utf-8"}
     End Function
 
     ''' <summary>ffplay arguments: read standard input, audio only, no window, quit at the end, skip to <paramref name="startSeconds"/>.</summary>

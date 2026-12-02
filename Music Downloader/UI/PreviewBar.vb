@@ -86,6 +86,11 @@ Public Class PreviewBar
         Await _player.PlayAsync(entry)
     End Function
 
+    ''' <summary>Look the song up in the background so Play starts quickly.</summary>
+    Public Sub Prefetch(entry As MediaEntry)
+        If _player IsNot Nothing AndAlso _player.IsAvailable Then _player.Prefetch(entry)
+    End Sub
+
     Public Sub StopPlayback()
         _player?.Stop()
     End Sub

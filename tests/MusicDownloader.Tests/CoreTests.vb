@@ -182,14 +182,22 @@ End Class
 
 Public Class PreviewPlayerTests
     <Fact>
-    Public Sub StreamArgs_WriteAudioToOutput_SaveNothing()
-        Dim a = PreviewPlayer.BuildStreamArgs("https://www.youtube.com/watch?v=abc")
-        Assert.Equal("-", a(a.IndexOf("-o") + 1))
+    Public Sub InfoArgs_LookUpOneSong_DownloadNothing()
+        Dim a = PreviewPlayer.BuildInfoArgs("https://www.youtube.com/watch?v=abc")
+        Assert.Equal("-J", a(0))
         Assert.Contains("--no-playlist", a)
-        Assert.Contains("--no-part", a)
-        Assert.StartsWith("bestaudio", a(a.IndexOf("-f") + 1))
+        Assert.Equal(PreviewPlayer.PreviewFormat, a(a.IndexOf("-f") + 1))
         Assert.Equal("--", a(a.Count - 2))
         Assert.Equal("https://www.youtube.com/watch?v=abc", a.Last())
+    End Sub
+
+    <Fact>
+    Public Sub StreamArgs_UseSavedLookup_WriteAudioToOutput()
+        Dim a = PreviewPlayer.BuildStreamArgs("C:\Temp\song.json")
+        Assert.Equal("C:\Temp\song.json", a(a.IndexOf("--load-info-json") + 1))
+        Assert.Equal("-", a(a.IndexOf("-o") + 1))
+        Assert.Contains("--no-part", a)
+        Assert.Equal(PreviewPlayer.PreviewFormat, a(a.IndexOf("-f") + 1))
     End Sub
 
     <Fact>
