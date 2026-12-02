@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Drawing.Drawing2D
 Imports System.Net.Http
 Imports System.Threading
@@ -103,6 +103,26 @@ Public Class PickListView
 
     Public Function SelectedPickItems() As List(Of PickItem)
         Return SelectedItems.Cast(Of ListViewItem)().Select(Function(l) TryCast(l.Tag, PickItem)).Where(Function(p) p IsNot Nothing).ToList()
+    End Function
+
+    ''' <summary>Greys out and unticks songs that are already in the music folder. Returns how many.</summary>
+    Public Function MarkOwned(library As LibraryIndex, titleColumn As Integer) As Integer
+        If library Is Nothing OrElse library.Count = 0 Then Return 0
+        Dim n = 0
+        For Each lvi As ListViewItem In Items
+            Dim p = TryCast(lvi.Tag, PickItem)
+            Dim m = TryCast(p?.Data, MediaEntry)
+            If m Is Nothing OrElse p.Dimmed Then Continue For
+            Dim hit = library.Find(m.Title, m.Uploader)
+            If hit Is Nothing Then Continue For
+            p.Dimmed = True
+            p.Checked = False
+            If titleColumn < lvi.SubItems.Count Then lvi.SubItems(titleColumn).Text &= "  · in your folder"
+            lvi.ToolTipText = "Already in your music folder:" & vbCrLf & hit
+            n += 1
+        Next
+        If n > 0 Then Invalidate()
+        Return n
     End Function
 
     Public Sub SetAllChecked(value As Boolean)

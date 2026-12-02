@@ -1,4 +1,4 @@
-<Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()>
+﻿<Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()>
 Partial Class SettingsForm
     Inherits ThemedDialog
 
@@ -17,7 +17,10 @@ Partial Class SettingsForm
     Private Sub InitializeComponent()
         tlpRoot = New TableLayoutPanel()
         lblMusic = New Label()
+        flowMusic = New FlowLayoutPanel()
         chkSquareCover = New ThemedCheckBox()
+        chkSponsorBlock = New ThemedCheckBox()
+        chkSkipOwned = New ThemedCheckBox()
         lblWindow = New Label()
         chkMinimizeToTray = New ThemedCheckBox()
         chkCloseToTray = New ThemedCheckBox()
@@ -33,6 +36,7 @@ Partial Class SettingsForm
         btnSave = New ThemedButton()
         btnCancel = New ThemedButton()
         tlpRoot.SuspendLayout()
+        flowMusic.SuspendLayout()
         tlpInterval.SuspendLayout()
         tlpBottom.SuspendLayout()
         SuspendLayout()
@@ -42,7 +46,7 @@ Partial Class SettingsForm
         tlpRoot.ColumnCount = 1
         tlpRoot.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100F))
         tlpRoot.Controls.Add(lblMusic, 0, 0)
-        tlpRoot.Controls.Add(chkSquareCover, 0, 1)
+        tlpRoot.Controls.Add(flowMusic, 0, 1)
         tlpRoot.Controls.Add(lblWindow, 0, 2)
         tlpRoot.Controls.Add(chkMinimizeToTray, 0, 3)
         tlpRoot.Controls.Add(chkCloseToTray, 0, 4)
@@ -83,10 +87,39 @@ Partial Class SettingsForm
         ' chkSquareCover
         '
         chkSquareCover.AutoSize = True
-        chkSquareCover.Margin = New Padding(0, 2, 0, 12)
+        chkSquareCover.Margin = New Padding(0, 2, 0, 3)
         chkSquareCover.Name = "chkSquareCover"
         chkSquareCover.TabIndex = 0
         chkSquareCover.Text = "Crop cover art to a square (like an album cover)"
+        '
+        ' chkSponsorBlock
+        '
+        chkSponsorBlock.AutoSize = True
+        chkSponsorBlock.Margin = New Padding(0, 3, 0, 3)
+        chkSponsorBlock.Name = "chkSponsorBlock"
+        chkSponsorBlock.TabIndex = 1
+        chkSponsorBlock.Text = "Cut non-music parts of music videos (intros, skits – SponsorBlock)"
+        '
+        ' chkSkipOwned
+        '
+        chkSkipOwned.AutoSize = True
+        chkSkipOwned.Margin = New Padding(0, 3, 0, 3)
+        chkSkipOwned.Name = "chkSkipOwned"
+        chkSkipOwned.TabIndex = 2
+        chkSkipOwned.Text = "Skip songs I already have in the Save-to folder (same artist and title)"
+        '
+        ' flowMusic
+        '
+        flowMusic.AutoSize = True
+        flowMusic.Controls.Add(chkSquareCover)
+        flowMusic.Controls.Add(chkSponsorBlock)
+        flowMusic.Controls.Add(chkSkipOwned)
+        flowMusic.Dock = DockStyle.Fill
+        flowMusic.FlowDirection = FlowDirection.TopDown
+        flowMusic.Margin = New Padding(0, 0, 0, 10)
+        flowMusic.Name = "flowMusic"
+        flowMusic.TabIndex = 0
+        flowMusic.WrapContents = False
         '
         ' lblWindow
         '
@@ -222,13 +255,15 @@ Partial Class SettingsForm
         AcceptButton = btnSave
         AutoScaleDimensions = New SizeF(7F, 15F)
         AutoScaleMode = AutoScaleMode.Font
-        ClientSize = New Size(580, 500)
+        ClientSize = New Size(580, 556)
         Controls.Add(tlpRoot)
         Font = New Font("Segoe UI", 9F)
         FormBorderStyle = FormBorderStyle.FixedDialog
         MaximizeBox = False
         Name = "SettingsForm"
         Text = "Settings"
+        flowMusic.ResumeLayout(False)
+        flowMusic.PerformLayout()
         tlpRoot.ResumeLayout(False)
         tlpRoot.PerformLayout()
         tlpInterval.ResumeLayout(False)
@@ -239,7 +274,10 @@ Partial Class SettingsForm
 
     Friend WithEvents tlpRoot As TableLayoutPanel
     Friend WithEvents lblMusic As Label
+    Friend WithEvents flowMusic As FlowLayoutPanel
     Friend WithEvents chkSquareCover As ThemedCheckBox
+    Friend WithEvents chkSponsorBlock As ThemedCheckBox
+    Friend WithEvents chkSkipOwned As ThemedCheckBox
     Friend WithEvents lblWindow As Label
     Friend WithEvents chkMinimizeToTray As ThemedCheckBox
     Friend WithEvents chkCloseToTray As ThemedCheckBox

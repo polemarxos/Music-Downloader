@@ -101,6 +101,71 @@ Public Module AudioPostProcessor
         Return removed
     End Function
 
+    ''' <summary>
+    ''' Cuts a long video (album, DJ mix) into one file per chapter, losslessly (stream copy), into a folder
+    ''' named after the file: "01 - Chapter title.m4a"… Tags and cover are copied; title = chapter title,
+    ''' track = number, album = the video's title. Returns the new files (the original is left for the caller).
+    ''' </summary>
+    Public Async Function SplitChaptersAsync(ffmpeg As String, file As String, chapters As IList(Of (StartS As Double, EndS As Double, Title As String)),
+                                             ct As CancellationToken) As Task(Of List(Of String))
+        Dim album = Path.GetFileNameWithoutExtension(file)
+        Dim folder = Path.Combine(Path.GetDirectoryName(file), album)
+        Directory.CreateDirectory(folder)
+        Dim ext = Path.GetExtension(file)
+        Dim inv = CultureInfo.InvariantCulture
+
+        Dim pictures As TagLib.IPicture() = Nothing
+        Dim performers As String() = Nothing
+        Try
+            Using f = TagLib.File.Create(file)
+                pictures = f.Tag.Pictures
+                performers = f.Tag.Performers
+            End Using
+        Catch
+        End Try
+
+        Dim usable = chapters.Where(Function(c) c.EndS - c.StartS >= 1).ToList()
+        Dim result As New List(Of String)
+        For i = 0 To usable.Count - 1
+            ct.ThrowIfCancellationRequested()
+            Dim c = usable(i)
+            Dim title = If(String.IsNullOrWhiteSpace(c.Title), $"Track {i + 1}", c.Title.Trim())
+            Dim target = Path.Combine(folder, $"{i + 1:00} - {SafeFileName(title)}{ext}")
+            Await ProcessRunner.CaptureAsync(ffmpeg,
+                {"-hide_banner", "-loglevel", "error", "-y", "-i", file,
+                 "-ss", c.StartS.ToString("0.000", inv), "-to", c.EndS.ToString("0.000", inv),
+                 "-map", "0:a", "-c", "copy", "-map_metadata", "0", target},
+                10 * 60 * 1000)
+            If Not IO.File.Exists(target) Then Continue For
+            Try
+                Using f = TagLib.File.Create(target)
+                    f.Tag.Title = title
+                    f.Tag.Track = CUInt(i + 1)
+                    f.Tag.TrackCount = CUInt(usable.Count)
+                    f.Tag.Album = album
+                    If performers IsNot Nothing AndAlso performers.Length > 0 Then f.Tag.AlbumArtists = performers
+                    If pictures IsNot Nothing AndAlso pictures.Length > 0 Then f.Tag.Pictures = pictures
+                    f.Save()
+                End Using
+            Catch
+            End Try
+            result.Add(target)
+        Next
+        Return result
+    End Function
+
+    ''' <summary>A name Windows accepts as a file name.</summary>
+    Public Function SafeFileName(name As String) As String
+        Dim bad = "<>:""/\|?*"
+        Dim sb As New Text.StringBuilder()
+        For Each ch In name
+            sb.Append(If(Char.IsControl(ch) OrElse bad.Contains(ch), "_"c, ch))
+        Next
+        Dim s = sb.ToString().Trim().TrimEnd("."c, " "c)
+        If s.Length > 120 Then s = s.Substring(0, 120).TrimEnd()
+        Return If(s = "", "Track", s)
+    End Function
+
     ''' <summary>Crops the embedded front cover to a centred square (uses ffmpeg). Returns True if changed.</summary>
     Public Async Function SquareCoverAsync(ffmpeg As String, file As String, ct As CancellationToken) As Task(Of Boolean)
         Dim pic As TagLib.IPicture = Nothing

@@ -37,6 +37,8 @@ Public Class QueueItem
     Public Property SpeedText As String = ""
     Public Property EtaText As String = ""
     Public Property FilePath As String = ""
+    ' Tracks made from the chapters of a long video (empty when not split)
+    Public Property SplitFiles As New List(Of String)
     Public Property ErrorText As String = ""
     Public Property Artist As String = ""
     Public Property ExtractorKey As String = ""
@@ -85,6 +87,14 @@ Public Class DownloadOptions
     Public Property TrimSilence As Boolean
     ''' <summary>Crop the embedded cover to a square.</summary>
     Public Property SquareCover As Boolean = True
+    ' Remove the non-music parts of music videos (SponsorBlock community data, category music_offtopic)
+    Public Property SponsorBlock As Boolean = True
+    ' Cut videos with chapters (albums, DJ mixes) into one file per chapter
+    Public Property SplitChapters As Boolean
+    ' Don't keep a song when the music folder already has it (by artist and title)
+    Public Property SkipOwned As Boolean
+    ' Songs in the music folder; built at the start of a batch when SkipOwned is on
+    Public Property Library As LibraryIndex
 End Class
 
 ''' <summary>One link to download. PlaylistItems = yt-dlp --playlist-items value ("1,3,5"), empty = everything.</summary>
@@ -130,6 +140,10 @@ Public Class DownloadService
     Private ReadOnly _sync As New Object()
     Private ReadOnly _jobs As New List(Of Job)
     Private _cts As CancellationTokenSource
+    ' The running batch (so links can be added while it runs)
+    Private _gate As SemaphoreSlim
+    Private _batchOptions As DownloadOptions
+    Private ReadOnly _work As New List(Of Task)
 
     Private Class Job
         Public SourceUrl As String
@@ -180,39 +194,34 @@ Public Class DownloadService
                 Directory.CreateDirectory(opts.OutputDirectory)
             Catch
             End Try
+            If opts.SkipOwned AndAlso opts.Library Is Nothing Then
+                PostLog("Reading the songs in your music folder…", LogKind.Detail)
+                opts.Library = Await Task.Run(Function() LibraryIndex.Build(opts.OutputDirectory))
+            End If
+
             SyncLock _sync
                 _jobs.Clear()
-                For Each r In requests
-                    Dim u = r.Url
-                    Dim ph As New QueueItem With {.Title = u, .Url = u, .SourceUrl = u}
-                    Dim j As New Job With {.SourceUrl = u, .Placeholder = ph, .PlaylistItems = r.PlaylistItems}
-                    j.Items.Add(ph)
-                    _jobs.Add(j)
-                Next
+                _work.Clear()
             End SyncLock
-            For Each j In _jobs
-                RaiseEvent ItemAdded(j.Placeholder)
-            Next
-            ReportOverall()
+            _batchOptions = opts
+            _gate = New SemaphoreSlim(Math.Max(1, Math.Min(4, opts.ParallelDownloads)))
+            AddJobs(requests)
 
-            Dim parallel = Math.Max(1, Math.Min(4, opts.ParallelDownloads))
-            Using gate As New SemaphoreSlim(parallel)
-                Dim work = _jobs.Select(Function(j) Task.Run(Async Function()
-                                                                 Try
-                                                                     Await gate.WaitAsync(ct)
-                                                                 Catch ex As OperationCanceledException
-                                                                     Return
-                                                                 End Try
-                                                                 Try
-                                                                     Await RunJobAsync(j, opts, ct)
-                                                                 Catch ex As Exception
-                                                                     FailJob(j, ex.Message)
-                                                                 Finally
-                                                                     gate.Release()
-                                                                 End Try
-                                                             End Function)).ToList()
-                Await Task.WhenAll(work)
-            End Using
+            ' Wait for everything – including links added while the batch runs (Enqueue)
+            Do
+                Dim snapshot As Task()
+                SyncLock _sync
+                    snapshot = _work.ToArray()
+                End SyncLock
+                Await Task.WhenAll(snapshot)
+                Dim more As Boolean
+                SyncLock _sync
+                    more = _work.Count > snapshot.Length
+                End SyncLock
+                If Not more Then Exit Do
+            Loop
+            _gate.Dispose()
+            _gate = Nothing
 
             ' Anything still open is cancelled (or failed if we weren't cancelled)
             Dim summary As New BatchSummary With {.WasCancelled = ct.IsCancellationRequested}
@@ -245,6 +254,59 @@ Public Class DownloadService
             _cts = Nothing
         End Try
     End Function
+
+    ''' <summary>
+    ''' Adds links to the batch that is running (same settings as the batch). Call from the UI thread.
+    ''' Returns False when nothing is running – start a new batch with RunAsync then.
+    ''' </summary>
+    Public Function Enqueue(requests As IList(Of DownloadRequest)) As Boolean
+        If Not IsRunning OrElse _gate Is Nothing OrElse requests.Count = 0 Then Return False
+        AddJobs(requests)
+        PostLog($"Added {requests.Count} link(s) to the running downloads.", LogKind.Info)
+        Return True
+    End Function
+
+    ''' <summary>Creates the rows and starts the jobs (they wait for a free slot). UI thread.</summary>
+    Private Sub AddJobs(requests As IList(Of DownloadRequest))
+        Dim ct = _cts.Token
+        Dim opts = _batchOptions
+        Dim gate = _gate
+        Dim fresh As New List(Of Job)
+        SyncLock _sync
+            For Each r In requests
+                Dim u = r.Url
+                Dim ph As New QueueItem With {.Title = u, .Url = u, .SourceUrl = u}
+                Dim j As New Job With {.SourceUrl = u, .Placeholder = ph, .PlaylistItems = r.PlaylistItems}
+                j.Items.Add(ph)
+                _jobs.Add(j)
+                fresh.Add(j)
+            Next
+        End SyncLock
+        For Each j In fresh
+            RaiseEvent ItemAdded(j.Placeholder)
+        Next
+        For Each j In fresh
+            Dim job = j
+            Dim t = Task.Run(Async Function()
+                                 Try
+                                     Await gate.WaitAsync(ct)
+                                 Catch ex As OperationCanceledException
+                                     Return
+                                 End Try
+                                 Try
+                                     Await RunJobAsync(job, opts, ct)
+                                 Catch ex As Exception
+                                     FailJob(job, ex.Message)
+                                 Finally
+                                     gate.Release()
+                                 End Try
+                             End Function)
+            SyncLock _sync
+                _work.Add(t)
+            End SyncLock
+        Next
+        ReportOverall()
+    End Sub
 
     ' =====================================================================
     '  One URL = one yt-dlp process
@@ -336,7 +398,7 @@ Public Class DownloadService
         AddArgs(a, "--newline", "--no-colors", "--encoding", "utf-8", "--ignore-errors", "--no-mtime")
         AddArgs(a, "--no-simulate", "--no-quiet", "--progress")
         AddArgs(a, "--print", "before_dl:MDS%(.{id,title,meta_title,meta_artist,artist,uploader,playlist_index,n_entries,playlist_title,webpage_url,extractor_key})j")
-        AddArgs(a, "--print", "after_move:MDD%(.{id,filepath,title,meta_title,meta_artist,artist,uploader,extractor_key,webpage_url})j")
+        AddArgs(a, "--print", "after_move:MDD%(.{id,filepath,title,meta_title,meta_artist,artist,uploader,extractor_key,webpage_url,chapters})j")
         AddArgs(a, "--progress-template", "download:MDP|%(info.id)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s")
         AddArgs(a, "--progress-template", "postprocess:MDPP|%(info.id)s|%(progress.postprocessor)s|%(progress.status)s")
 
@@ -354,6 +416,8 @@ Public Class DownloadService
         End If
 
         AddCommonArgs(a, o)
+        ' Talking intros/outros of music videos, marked by the SponsorBlock community (needs ffmpeg)
+        If o.SponsorBlock Then AddArgs(a, "--sponsorblock-remove", "music_offtopic")
         If j.PlaylistItems <> "" Then AddArgs(a, "--playlist-items", j.PlaylistItems)
 
         If o.UseArchive AndAlso Not String.IsNullOrEmpty(o.ArchivePath) Then AddArgs(a, "--download-archive", o.ArchivePath)
@@ -565,7 +629,9 @@ Public Class DownloadService
             item.FilePath = file
             If item.ExtractorKey = "" Then item.ExtractorKey = Field(info, "extractor_key")
             If item.Artist = "" Then item.Artist = Field(info, "meta_artist", "artist", "uploader")
-            Dim needsWork = o.TrimSilence OrElse (o.SquareCover AndAlso o.EmbedThumbnail)
+            Dim chapters = If(o.SplitChapters, ParseChapters(json), New List(Of (StartS As Double, EndS As Double, Title As String)))
+            Dim needsWork = o.TrimSilence OrElse (o.SquareCover AndAlso o.EmbedThumbnail) OrElse
+                            (o.SkipOwned AndAlso o.Library IsNot Nothing) OrElse chapters.Count >= 2
             If needsWork Then
                 item.Status = ItemStatus.Converting
                 item.Detail = "Finishing…"
@@ -573,7 +639,7 @@ Public Class DownloadService
                 item.SpeedText = "" : item.EtaText = ""
                 Dim target = item
                 ' Runs off the output-reader thread so yt-dlp keeps going with the next song
-                j.PostTasks.Add(Task.Run(Function() PostProcessAsync(target, o, ct)))
+                j.PostTasks.Add(Task.Run(Function() PostProcessAsync(target, o, chapters, ct)))
             Else
                 MarkDone(item)
             End If
@@ -595,18 +661,37 @@ Public Class DownloadService
         _ui.Post(Sub(state) RaiseEvent ItemCompleted(item), Nothing)
     End Sub
 
-    ''' <summary>Silence trimming and square cover; problems here never fail the song.</summary>
-    Private Async Function PostProcessAsync(item As QueueItem, o As DownloadOptions, ct As CancellationToken) As Task
+    ''' <summary>
+    ''' After a song is saved: skip it if the folder already has it, square cover, split into chapter
+    ''' tracks, trim silence. Problems here never fail the song.
+    ''' </summary>
+    Private Async Function PostProcessAsync(item As QueueItem, o As DownloadOptions,
+                                            chapters As List(Of (StartS As Double, EndS As Double, Title As String)),
+                                            ct As CancellationToken) As Task
         Dim file = item.FilePath
-        If o.TrimSilence AndAlso Not ct.IsCancellationRequested Then
-            SetDetail(item, "Trimming silence…")
-            Try
-                Dim removed = Await AudioPostProcessor.TrimSilenceAsync(o.FfmpegPath, file, ct)
-                If removed > 0 Then PostLog($"Trimmed {removed:0.0} s of silence: {Path.GetFileName(file)}", LogKind.Detail)
-            Catch ex As Exception When Not ct.IsCancellationRequested
-                PostLog($"Could not trim silence in {Path.GetFileName(file)}: {ex.Message}", LogKind.Warning)
-            End Try
+
+        ' 1) Already in the music folder? Then don't keep a second copy.
+        If o.SkipOwned AndAlso o.Library IsNot Nothing Then
+            Dim existing = o.Library.Find(item.Title, item.Artist, exceptFile:=file)
+            If existing IsNot Nothing Then
+                Try
+                    IO.File.Delete(file)
+                Catch
+                End Try
+                SyncLock _sync
+                    item.Status = ItemStatus.Skipped
+                    item.Detail = "Skipped – you already have it"
+                    item.ErrorText = "Already in your music folder: " & existing
+                    item.FilePath = existing
+                End SyncLock
+                PostLog($"Already in your folder, not kept twice: {Path.GetFileName(existing)}", LogKind.Info)
+                PostChanged(item)
+                ReportOverall()
+                Return
+            End If
         End If
+
+        ' 2) Square cover (before splitting, so every track gets it)
         If o.SquareCover AndAlso o.EmbedThumbnail AndAlso Not ct.IsCancellationRequested Then
             SetDetail(item, "Squaring cover…")
             Try
@@ -615,12 +700,68 @@ Public Class DownloadService
                 PostLog($"Could not crop the cover of {Path.GetFileName(file)}: {ex.Message}", LogKind.Warning)
             End Try
         End If
+
+        ' 3) One file per chapter
+        Dim files As New List(Of String) From {file}
+        If chapters.Count >= 2 AndAlso Not ct.IsCancellationRequested Then
+            SetDetail(item, $"Splitting into {chapters.Count} tracks…")
+            Try
+                Dim tracks = Await AudioPostProcessor.SplitChaptersAsync(o.FfmpegPath, file, chapters, ct)
+                If tracks.Count >= 2 Then
+                    IO.File.Delete(file)
+                    files = tracks
+                    SyncLock _sync
+                        item.SplitFiles.AddRange(tracks)
+                        item.FilePath = tracks(0)
+                    End SyncLock
+                    PostLog($"Split into {tracks.Count} tracks: {Path.GetFileName(Path.GetDirectoryName(tracks(0)))}", LogKind.Success)
+                End If
+            Catch ex As Exception When Not ct.IsCancellationRequested
+                PostLog($"Could not split {Path.GetFileName(file)} into tracks: {ex.Message}", LogKind.Warning)
+            End Try
+        End If
+
+        ' 4) Silence at the start / end of each file
+        If o.TrimSilence Then
+            For Each f In files
+                If ct.IsCancellationRequested Then Exit For
+                SetDetail(item, "Trimming silence…")
+                Try
+                    Dim removed = Await AudioPostProcessor.TrimSilenceAsync(o.FfmpegPath, f, ct)
+                    If removed > 0 Then PostLog($"Trimmed {removed:0.0} s of silence: {Path.GetFileName(f)}", LogKind.Detail)
+                Catch ex As Exception When Not ct.IsCancellationRequested
+                    PostLog($"Could not trim silence in {Path.GetFileName(f)}: {ex.Message}", LogKind.Warning)
+                End Try
+            Next
+        End If
+
         SyncLock _sync
             MarkDone(item)
+            If item.SplitFiles.Count > 0 Then item.Detail = $"Done – {item.SplitFiles.Count} tracks"
         End SyncLock
         PostChanged(item)
         ReportOverall()
         CompleteItem(item)
+    End Function
+
+    ''' <summary>The "chapters" list of the MDD JSON (start, end, title); empty when there are none.</summary>
+    Friend Shared Function ParseChapters(json As String) As List(Of (StartS As Double, EndS As Double, Title As String))
+        Dim result As New List(Of (StartS As Double, EndS As Double, Title As String))
+        Try
+            Using doc = System.Text.Json.JsonDocument.Parse(json)
+                Dim list As System.Text.Json.JsonElement
+                If Not doc.RootElement.TryGetProperty("chapters", list) OrElse list.ValueKind <> System.Text.Json.JsonValueKind.Array Then Return result
+                For Each c In list.EnumerateArray()
+                    Dim st, en, ti As System.Text.Json.JsonElement
+                    If Not c.TryGetProperty("start_time", st) OrElse Not c.TryGetProperty("end_time", en) Then Continue For
+                    If st.ValueKind <> System.Text.Json.JsonValueKind.Number OrElse en.ValueKind <> System.Text.Json.JsonValueKind.Number Then Continue For
+                    Dim title = If(c.TryGetProperty("title", ti) AndAlso ti.ValueKind = System.Text.Json.JsonValueKind.String, ti.GetString(), "")
+                    result.Add((st.GetDouble(), en.GetDouble(), title))
+                Next
+            End Using
+        Catch
+        End Try
+        Return result
     End Function
 
     Private Sub SetDetail(item As QueueItem, text As String)

@@ -89,6 +89,7 @@ Partial Class Form1
         btnFollowed = New ThemedButton()
         btnSettings = New ThemedButton()
         chkTrimSilence = New ThemedCheckBox()
+        chkSplitChapters = New ThemedCheckBox()
         chkPreviewPlaylists = New ThemedCheckBox()
         miEditTags = New ToolStripMenuItem()
         niTray = New NotifyIcon(components)
@@ -409,6 +410,7 @@ Partial Class Form1
         flowChecks.Controls.Add(chkEmbedThumb)
         flowChecks.Controls.Add(chkAddMetadata)
         flowChecks.Controls.Add(chkTrimSilence)
+        flowChecks.Controls.Add(chkSplitChapters)
         flowChecks.Controls.Add(chkPlaylistFolder)
         flowChecks.Controls.Add(chkPreviewPlaylists)
         flowChecks.Controls.Add(chkSkipDownloaded)
@@ -456,6 +458,15 @@ Partial Class Form1
         chkTrimSilence.TabIndex = 5
         chkTrimSilence.Text = "Trim silence"
         tipMain.SetToolTip(chkTrimSilence, "Remove silence at the start and end of each song (lossless, no re-encoding)")
+        ' 
+        ' chkSplitChapters
+        ' 
+        chkSplitChapters.AutoSize = True
+        chkSplitChapters.Margin = New Padding(0, 3, 16, 3)
+        chkSplitChapters.Name = "chkSplitChapters"
+        chkSplitChapters.TabIndex = 5
+        chkSplitChapters.Text = "Split chapters"
+        tipMain.SetToolTip(chkSplitChapters, "Full albums and mixes with chapters are split into one file per track (lossless)")
         ' 
         ' chkPreviewPlaylists
         ' 
@@ -880,6 +891,7 @@ Partial Class Form1
     Friend WithEvents btnFollowed As ThemedButton
     Friend WithEvents btnSettings As ThemedButton
     Friend WithEvents chkTrimSilence As ThemedCheckBox
+    Friend WithEvents chkSplitChapters As ThemedCheckBox
     Friend WithEvents chkPreviewPlaylists As ThemedCheckBox
     Friend WithEvents miEditTags As ToolStripMenuItem
     Friend WithEvents niTray As NotifyIcon

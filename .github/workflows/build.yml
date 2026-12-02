@@ -66,8 +66,6 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item "out/fd/Music Downloader.exe" dist/MusicDownloader.exe
           Copy-Item "out/sc/Music Downloader.exe" dist/MusicDownloader-standalone.exe
-          # Copies of version 2.0.0 update from this zip (they look for "Music Downloader.exe" inside)
-          Compress-Archive -Path "out/fd/Music Downloader.exe" -DestinationPath dist/MusicDownloader-win-x64.zip -Force
           Get-ChildItem dist | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v4
@@ -84,7 +82,6 @@ jobs:
           name: Music Downloader ${{ steps.ver.outputs.version }}
           files: |
             dist/*.exe
-            dist/*.zip
           overwrite_files: true
           generate_release_notes: true
           body: ${{ github.event_name == 'release' && github.event.release.body || '**Which file?** `MusicDownloader-standalone.exe` runs on any Windows 10/11 PC (x64), nothing to install. `MusicDownloader.exe` is smaller but needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). Put the exe in a folder you can write to. Installed copies update themselves.' }}

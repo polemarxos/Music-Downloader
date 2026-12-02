@@ -1,4 +1,4 @@
-''' <summary>Less-used options: square cover, tray, notifications, followed-playlist interval, data folder.</summary>
+﻿''' <summary>Less-used options: square cover, SponsorBlock, skip owned songs, tray, notifications, followed-playlist interval, data folder.</summary>
 Public Class SettingsForm
 
     Private ReadOnly _settings As AppSettings
@@ -13,6 +13,8 @@ Public Class SettingsForm
         InitializeComponent()
         _settings = settings
         chkSquareCover.Checked = settings.SquareCover
+        chkSponsorBlock.Checked = settings.SponsorBlock
+        chkSkipOwned.Checked = settings.SkipOwned
         chkMinimizeToTray.Checked = settings.MinimizeToTray
         chkCloseToTray.Checked = settings.CloseToTray
         chkNotifications.Checked = settings.Notifications
@@ -28,6 +30,8 @@ Public Class SettingsForm
 
     Private Sub btnSave_Click(sender As Object, e As EventArgs) Handles btnSave.Click
         _settings.SquareCover = chkSquareCover.Checked
+        _settings.SponsorBlock = chkSponsorBlock.Checked
+        _settings.SkipOwned = chkSkipOwned.Checked
         _settings.MinimizeToTray = chkMinimizeToTray.Checked
         _settings.CloseToTray = chkCloseToTray.Checked
         _settings.Notifications = chkNotifications.Checked

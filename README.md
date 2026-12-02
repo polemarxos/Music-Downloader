@@ -23,7 +23,10 @@ clean, tagged files with cover art – with a dark or light look that follows Wi
 **Download**
 - Formats: mp3, m4a, opus, flac, wav, or "best" (original audio, no re-encoding)
 - Download queue with progress, speed and time left; 1–4 links at the same time
+- **Add more links while it downloads** – the button becomes *Add to queue*
 - Playlists go into their own folder; songs downloaded before are skipped
+- **Skips songs you already have** in the Save-to folder (same artist and title, any format) – search and playlist preview grey them out
+- **Split by chapters** – a full album or mix becomes one file per track
 - Retry failed downloads; right-click a row to play the file, show it in its folder or see the error
 - Login from your browser or a cookies.txt file (personalized SoundCloud mixes, private or age-restricted videos)
 
@@ -31,6 +34,7 @@ clean, tagged files with cover art – with a dark or light look that follows Wi
 - Cover art (cropped to a square) and tags embedded
 - **Clean tags**: "Artist - Song (Official Video)" becomes artist *Artist*, title *Song*
 - **Trim silence** at the start and end of songs – lossless, no re-encoding
+- **Cuts the non-music parts** of music videos (intros, skits, outros) using SponsorBlock
 - **Tag editor**: title, artist, album, year, track, genre and cover
 
 **Everyday**

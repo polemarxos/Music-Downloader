@@ -1,3 +1,18 @@
+# Music Downloader 2.5.0
+
+- **Add links while it downloads**: while downloads are running, the Download button becomes
+  **＋ Add to queue** – the new links join the running downloads. "Download now" in Search does the same.
+- **Skip songs I already have** (Settings, on by default): a song whose artist and title are already in the
+  Save-to folder (any sub folder, any format) is not downloaded again. "(Official Video)", "feat. …" and
+  similar are ignored when comparing, but remix / live / acoustic versions count as different songs.
+  Search results and the playlist preview grey these songs out ("· in your folder") and untick them.
+- **Cut non-music parts** (Settings, on by default): intros, skits and outros of music videos are removed
+  using SponsorBlock's "non-music" segments.
+- **Split chapters** (new tick box): full albums and mixes that have chapters become one file per track,
+  in a folder named after the video, with track numbers, titles and the cover. Lossless, no re-encoding.
+- Releases no longer include the old `MusicDownloader-win-x64.zip` (it was only for version 2.0.0, which
+  can't update itself any more – download the exe once by hand).
+
 # Music Downloader 2.4.0
 
 - **Songs start faster in Search and Playlist preview**:

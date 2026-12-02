@@ -1,4 +1,4 @@
-Imports Xunit
+﻿Imports Xunit
 
 Public Class VersionTests
     <Theory>
@@ -227,5 +227,98 @@ Public Class PreviewPlayerTests
     <InlineData("", "fallback")>
     Public Sub FriendlyError_IsShortAndNeverJustAnAddress(output As String, expected As String)
         Assert.Equal(expected, PreviewPlayer.FriendlyError(output, "fallback"))
+    End Sub
+End Class
+
+Public Class LibraryTests
+    <Theory>
+    <InlineData("Eminem - Love The Way You Lie (Official Video) ft. Rihanna", "eminem love the way you lie")>
+    <InlineData("Eminem - Love The Way You Lie (feat. Rihanna)", "eminem love the way you lie")>
+    <InlineData("Daft Punk - One More Time [HD]", "daft punk one more time")>
+    <InlineData("Artist - Song (Remastered 2009)", "artist song")>
+    <InlineData("Artist - Song (Live)", "artist song live")>
+    <InlineData("Artist - Song (Remix)", "artist song remix")>
+    <InlineData("Άλκηστις Πρωτοψάλτη - Θέλω Να Σε Δω (Official Audio)", "άλκηστις πρωτοψάλτη θέλω να σε δω")>
+    <InlineData("Artist ⧸ Band - Song：Title", "artist band song title")>
+    Public Sub Normalize_IgnoresVideoWords_KeepsVersions(text As String, expected As String)
+        Assert.Equal(expected, LibraryIndex.Normalize(text))
+    End Sub
+
+    Private Shared Function MakeLibrary(ParamArray names As String()) As (Index As LibraryIndex, Folder As String)
+        Dim folder = IO.Path.Combine(IO.Path.GetTempPath(), "md-lib-" & Guid.NewGuid().ToString("N"))
+        IO.Directory.CreateDirectory(IO.Path.Combine(folder, "Sub"))
+        For Each n In names
+            IO.File.WriteAllText(IO.Path.Combine(folder, n), "x")
+        Next
+        Return (LibraryIndex.Build(folder), folder)
+    End Function
+
+    <Fact>
+    Public Sub Find_MatchesSameSong_InSubFolders_ButNotOtherVersions()
+        Dim lib1 = MakeLibrary("Eminem - Love The Way You Lie (feat. Rihanna).m4a", "Sub/Daft Punk - One More Time.mp3", "notes.txt")
+        Try
+            Assert.Equal(2, lib1.Index.Count) ' the .txt is not music
+            Assert.NotNull(lib1.Index.Find("Eminem - Love The Way You Lie (Official Video) ft. Rihanna"))
+            Assert.NotNull(lib1.Index.Find("One More Time", "Daft Punk"))           ' title + artist tag
+            Assert.Null(lib1.Index.Find("Daft Punk - One More Time (Live)"))         ' a different recording
+            Assert.Null(lib1.Index.Find("Something Else"))
+        Finally
+            IO.Directory.Delete(lib1.Folder, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Find_UnderstandsYouTubeChannelNames()
+        Dim lib1 = MakeLibrary("Eminem - Mockingbird.mp3")
+        Try
+            Assert.NotNull(lib1.Index.Find("Mockingbird", "Eminem - Topic"))
+            Assert.NotNull(lib1.Index.Find("Mockingbird", "EminemVEVO"))
+            Assert.Null(lib1.Index.Find("Stan", "Eminem - Topic"))
+        Finally
+            IO.Directory.Delete(lib1.Folder, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Find_IgnoresTheFileJustDownloaded()
+        Dim lib1 = MakeLibrary("Artist - Song.m4a")
+        Try
+            Dim same = IO.Path.Combine(lib1.Folder, "Artist - Song.m4a")
+            Assert.Null(lib1.Index.Find("Artist - Song", "", exceptFile:=same))
+        Finally
+            IO.Directory.Delete(lib1.Folder, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Build_MissingFolder_IsEmpty()
+        Assert.Equal(0, LibraryIndex.Build("Z:\does\not\exist").Count)
+    End Sub
+End Class
+
+Public Class ChapterTests
+    <Fact>
+    Public Sub ParseChapters_ReadsStartEndTitle()
+        Dim json = "{""id"":""x"",""chapters"":[{""start_time"":0,""end_time"":5.5,""title"":""Intro""},{""start_time"":5.5,""end_time"":13,""title"":""Second / Track""}]}"
+        Dim c = DownloadService.ParseChapters(json)
+        Assert.Equal(2, c.Count)
+        Assert.Equal(5.5, c(1).StartS)
+        Assert.Equal(13.0, c(1).EndS)
+        Assert.Equal("Second / Track", c(1).Title)
+    End Sub
+
+    <Fact>
+    Public Sub ParseChapters_NoneOrNull_IsEmpty()
+        Assert.Empty(DownloadService.ParseChapters("{""id"":""x""}"))
+        Assert.Empty(DownloadService.ParseChapters("{""id"":""x"",""chapters"":null}"))
+    End Sub
+
+    <Theory>
+    <InlineData("Second / Track", "Second _ Track")>
+    <InlineData("What? Yes: No*", "What_ Yes_ No_")>
+    <InlineData("   ", "Track")>
+    <InlineData("Ends with dot.", "Ends with dot")>
+    Public Sub SafeFileName_RemovesCharactersWindowsRejects(name As String, expected As String)
+        Assert.Equal(expected, AudioPostProcessor.SafeFileName(name))
     End Sub
 End Class

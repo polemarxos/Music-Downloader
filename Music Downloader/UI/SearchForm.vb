@@ -1,4 +1,4 @@
-Imports System.Threading
+﻿Imports System.Threading
 
 ''' <summary>
 ''' Search YouTube and pick songs. Shows the first 50 results after ~2 s, then loads all the
@@ -102,6 +102,15 @@ Public Class SearchForm
             lvResults.AddRow(New PickItem With {.ThumbUrl = m.ThumbnailUrl, .Data = m}, "", m.Title, m.Uploader, m.DurationText).ToolTipText = m.Url
         Next
         lvResults.EndUpdate()
+        MarkOwnedAsync()
+    End Sub
+
+    ''' <summary>Greys out results that are already in the Save-to folder.</summary>
+    Private Async Sub MarkOwnedAsync()
+        If _options Is Nothing OrElse Not _options.SkipOwned Then Return
+        Dim library = Await LibraryIndex.BuildAsync(_options.OutputDirectory)
+        If IsDisposed Then Return
+        lvResults.MarkOwned(library, 1)
     End Sub
 
     ' Selecting a song starts its look-up in the background (after a short pause, so arrowing

@@ -10,7 +10,7 @@
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Nullable>disable</Nullable>
-    <Version>2.4.0</Version>
+    <Version>2.5.0</Version>
     <Product>Music Downloader</Product>
     <Description>Download music from YouTube and other sites as audio files</Description>
   </PropertyGroup>

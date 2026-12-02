@@ -67,6 +67,7 @@ Public Class Form1
         chkSkipDownloaded.Checked = _settings.SkipAlreadyDownloaded
         chkAutoUpdate.Checked = _settings.AutoUpdateTools
         chkTrimSilence.Checked = _settings.TrimSilence
+        chkSplitChapters.Checked = _settings.SplitChapters
         chkPreviewPlaylists.Checked = _settings.PreviewPlaylists
         Dim ci = Array.IndexOf(CookieSources, _settings.CookiesSource)
         If ci = CookieSources.Length - 1 AndAlso Not File.Exists(_settings.CookiesFile) Then ci = 0
@@ -290,7 +291,11 @@ Public Class Form1
     '  Downloading
     ' =====================================================================
     Private Async Sub btnDownload_Click(sender As Object, e As EventArgs) Handles btnDownload.Click
-        If _service.IsRunning OrElse _toolsBusy Then Return
+        If _toolsBusy Then Return
+        If _service.IsRunning Then
+            Await AddToRunningAsync()
+            Return
+        End If
         If Not _toolsReady Then
             MessageBox.Show(Me, "yt-dlp and ffmpeg are not installed yet." & vbCrLf & "Click 'Check for updates' to download them.",
                             "Music Downloader", MessageBoxButtons.OK, MessageBoxIcon.Warning)
@@ -315,6 +320,26 @@ Public Class Form1
         rtbLog.Clear()
         Await RunBatchAsync(requests)
     End Sub
+
+    ''' <summary>Download button while downloads run: the new links join the running batch.</summary>
+    Private Async Function AddToRunningAsync() As Task
+        Dim urls = ParseUrls(txtUrls.Text)
+        If urls.Count = 0 Then
+            SetStatus("Paste a link or song name, then press 'Add to queue'.")
+            txtUrls.Focus()
+            Return
+        End If
+        Dim requests = Await BuildRequestsAsync(urls)
+        UpdateButtons()
+        If requests Is Nothing OrElse requests.Count = 0 Then Return
+        If _service.Enqueue(requests) Then
+            txtUrls.Clear()
+            SetStatus($"Added {requests.Count} link(s) to the running downloads.")
+            UpdateEmptyState()
+        Else
+            SetStatus("The downloads just finished – press Download to start the new links.")
+        End If
+    End Function
 
     ' Playlist preview: lets the user untick songs. Returns Nothing when the user cancels everything.
     Private Async Function BuildRequestsAsync(urls As List(Of String)) As Task(Of List(Of DownloadRequest))
@@ -458,7 +483,10 @@ Public Class Form1
             .CookiesBrowser = If(cboCookies.SelectedIndex > 0 AndAlso CStr(cboCookies.SelectedItem) <> CookiesFileChoice, CStr(cboCookies.SelectedItem), ""),
             .CookiesFile = If(CStr(cboCookies.SelectedItem) = CookiesFileChoice, _settings.CookiesFile, ""),
             .TrimSilence = chkTrimSilence.Checked,
-            .SquareCover = _settings.SquareCover}
+            .SquareCover = _settings.SquareCover,
+            .SponsorBlock = _settings.SponsorBlock,
+            .SplitChapters = chkSplitChapters.Checked,
+            .SkipOwned = _settings.SkipOwned}
     End Function
 
     ''' <summary>One entry per line. Lines that aren't links become a YouTube search (first result).</summary>
@@ -800,8 +828,9 @@ Public Class Form1
     Private Sub UpdateButtons()
         Dim running = _service IsNot Nothing AndAlso _service.IsRunning
         Dim idle = Not running AndAlso Not _toolsBusy
-        btnDownload.Enabled = idle
-        btnDownload.Text = If(_toolsBusy, "Preparing tools…", "⬇  Download")
+        btnDownload.Enabled = Not _toolsBusy AndAlso Not _runningFollowedCheck
+        btnDownload.Text = If(_toolsBusy, "Preparing tools…", If(running, "＋  Add to queue", "⬇  Download"))
+        tipMain.SetToolTip(btnDownload, If(running, "Add these links to the downloads that are running now", "Start downloading (Ctrl+Enter)"))
         btnCancel.Enabled = running
         btnClearList.Enabled = Not running AndAlso lvQueue.Items.Count > 0
         btnUpdateTools.Enabled = idle
@@ -809,7 +838,7 @@ Public Class Form1
             AllQueueItems().Any(Function(i) i.Status = ItemStatus.Failed OrElse i.Status = ItemStatus.Cancelled)
         btnFollowed.Enabled = Not _runningFollowedCheck
         miTrayCheck.Enabled = idle AndAlso _toolsReady
-        For Each c As Control In New Control() {chkTrimSilence, chkPreviewPlaylists, cboFormat, cboTemplate, cboParallel, chkAddMetadata, chkPlaylistFolder,
+        For Each c As Control In New Control() {chkTrimSilence, chkSplitChapters, chkPreviewPlaylists, cboFormat, cboTemplate, cboParallel, chkAddMetadata, chkPlaylistFolder,
                                                 chkSkipDownloaded, txtOutputDir, btnBrowse, cboCookies}
             c.Enabled = Not running
         Next
@@ -922,6 +951,7 @@ Public Class Form1
         _settings.SkipAlreadyDownloaded = chkSkipDownloaded.Checked
         _settings.AutoUpdateTools = chkAutoUpdate.Checked
         _settings.TrimSilence = chkTrimSilence.Checked
+        _settings.SplitChapters = chkSplitChapters.Checked
         _settings.PreviewPlaylists = chkPreviewPlaylists.Checked
         _settings.CookiesSource = If(CStr(cboCookies.SelectedItem), "None")
         _settings.ShowLog = rtbLog.Visible
@@ -979,6 +1009,15 @@ Public Class Form1
     '  History
     ' =====================================================================
     Private Sub _service_ItemCompleted(item As QueueItem) Handles _service.ItemCompleted
+        If item.SplitFiles.Count > 0 Then
+            ' One entry per track of a split album
+            For Each f In item.SplitFiles
+                _history.Add(New HistoryEntry With {
+                    .Title = Path.GetFileNameWithoutExtension(f), .Artist = item.Artist, .Url = item.Url, .FilePath = f,
+                    .VideoId = item.VideoId, .ExtractorKey = item.ExtractorKey, .SourceUrl = item.SourceUrl})
+            Next
+            Return
+        End If
         _history.Add(New HistoryEntry With {
             .Title = item.Title, .Artist = item.Artist, .Url = item.Url, .FilePath = item.FilePath,
             .VideoId = item.VideoId, .ExtractorKey = item.ExtractorKey, .SourceUrl = item.SourceUrl})
@@ -1027,13 +1066,15 @@ Public Class Form1
             urls = dlg.SelectedUrls.ToList()
             startNow = dlg.DownloadNow
         End Using
-        If startNow AndAlso Not _service.IsRunning AndAlso Not _toolsBusy AndAlso EnsureOutputFolder() Then
+        If startNow AndAlso _service.IsRunning AndAlso _service.Enqueue(urls.Select(Function(u) New DownloadRequest(u)).ToList()) Then
+            SetStatus($"Added {urls.Count} song(s) to the running downloads.")
+        ElseIf startNow AndAlso Not _service.IsRunning AndAlso Not _toolsBusy AndAlso EnsureOutputFolder() Then
             lvQueue.Items.Clear()
             rtbLog.Clear()
             Await RunBatchAsync(urls.Select(Function(u) New DownloadRequest(u)).ToList())
         Else
             AppendLinks(String.Join(vbCrLf, urls))
-            SetStatus($"Added {urls.Count} song(s) to the list" & If(_service.IsRunning, " – start them when the current downloads finish.", " – press Download."))
+            SetStatus($"Added {urls.Count} song(s) to the list" & If(_service.IsRunning, " – press 'Add to queue' to download them now.", " – press Download."))
         End If
     End Sub
 

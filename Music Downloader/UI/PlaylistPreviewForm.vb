@@ -1,4 +1,4 @@
-Public Enum PreviewChoice
+﻿Public Enum PreviewChoice
     DownloadSelected
     SkipLink
     CancelAll
@@ -25,10 +25,13 @@ Public Class PlaylistPreviewForm
         InitializeComponent()
     End Sub
 
+    Private _options As DownloadOptions
+
     Public Sub New(list As MediaList, url As String, remainingLinks As Integer, options As DownloadOptions, ffplayPath As String)
         InitializeComponent()
         pnlPlayer.Player = New PreviewPlayer(options, ffplayPath)
         _list = list
+        _options = options
         lblTitle.Text = If(list.Title <> "", list.Title, url)
         lblSub.Text = $"{list.Entries.Count} songs · untick the ones you don't want" &
                       If(remainingLinks > 0, $" · {remainingLinks} more link(s) after this", "")
@@ -47,9 +50,18 @@ Public Class PlaylistPreviewForm
         pnlList.BackColor = Palette.Input
     End Sub
 
-    Private Sub PlaylistPreviewForm_Shown(sender As Object, e As EventArgs) Handles Me.Shown
+    Private Async Sub PlaylistPreviewForm_Shown(sender As Object, e As EventArgs) Handles Me.Shown
         lvItems.FitColumns()
         btnOk.Focus()
+        ' Untick the songs that are already in the Save-to folder
+        If _options Is Nothing OrElse Not _options.SkipOwned Then Return
+        Dim library = Await LibraryIndex.BuildAsync(_options.OutputDirectory)
+        If IsDisposed Then Return
+        Dim owned = lvItems.MarkOwned(library, 2)
+        If owned > 0 Then
+            lblSub.Text &= $" · {owned} already in your folder (unticked)"
+            UpdateCount()
+        End If
     End Sub
 
     Private Async Sub lvItems_DoubleClick(sender As Object, e As EventArgs) Handles lvItems.DoubleClick
