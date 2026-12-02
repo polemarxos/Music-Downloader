@@ -25,8 +25,9 @@ Public Class PlaylistPreviewForm
         InitializeComponent()
     End Sub
 
-    Public Sub New(list As MediaList, url As String, Optional remainingLinks As Integer = 0)
+    Public Sub New(list As MediaList, url As String, remainingLinks As Integer, options As DownloadOptions, ffplayPath As String)
         InitializeComponent()
+        pnlPlayer.Player = New PreviewPlayer(options, ffplayPath)
         _list = list
         lblTitle.Text = If(list.Title <> "", list.Title, url)
         lblSub.Text = $"{list.Entries.Count} songs · untick the ones you don't want" &
@@ -49,6 +50,32 @@ Public Class PlaylistPreviewForm
     Private Sub PlaylistPreviewForm_Shown(sender As Object, e As EventArgs) Handles Me.Shown
         lvItems.FitColumns()
         btnOk.Focus()
+    End Sub
+
+    Private Async Sub lvItems_DoubleClick(sender As Object, e As EventArgs) Handles lvItems.DoubleClick
+        Await PlaySelectedAsync()
+    End Sub
+
+    Private Async Sub lvItems_KeyDown(sender As Object, e As KeyEventArgs) Handles lvItems.KeyDown
+        If e.KeyCode = Keys.Enter Then
+            e.SuppressKeyPress = True
+            Await PlaySelectedAsync()
+        End If
+    End Sub
+
+    Private Async Sub pnlPlayer_PlayRequested(sender As Object, e As EventArgs) Handles pnlPlayer.PlayRequested
+        Await PlaySelectedAsync()
+    End Sub
+
+    Private Async Function PlaySelectedAsync() As Task
+        Dim p = lvItems.SelectedPickItems().FirstOrDefault()
+        If p Is Nothing Then p = lvItems.PickItems().FirstOrDefault()
+        If p Is Nothing Then Return
+        Await pnlPlayer.PlayAsync(DirectCast(p.Data, MediaEntry))
+    End Function
+
+    Private Sub PlaylistPreviewForm_FormClosed(sender As Object, e As FormClosedEventArgs) Handles Me.FormClosed
+        pnlPlayer.StopPlayback()
     End Sub
 
     Private Sub UpdateCount()

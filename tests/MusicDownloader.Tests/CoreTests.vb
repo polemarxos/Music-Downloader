@@ -179,3 +179,36 @@ Public Class SearchMergeTests
         Assert.Equal({"c", "d"}, rest.Select(Function(m) m.Id).ToArray())
     End Sub
 End Class
+
+Public Class PreviewPlayerTests
+    <Fact>
+    Public Sub ResolveArgs_GetOnlyTheAudioAddress_NoDownload()
+        Dim a = PreviewPlayer.BuildResolveArgs("https://www.youtube.com/watch?v=abc")
+        Assert.Contains("--get-url", a)
+        Assert.Contains("--no-playlist", a)
+        Assert.Equal("bestaudio/best", a(a.IndexOf("-f") + 1))
+        Assert.Equal("https://www.youtube.com/watch?v=abc", a.Last())
+        Assert.Equal("--", a(a.Count - 2))
+    End Sub
+
+    <Fact>
+    Public Sub PlayArgs_NoWindow_QuitAtEnd_FromStart()
+        Dim a = PreviewPlayer.BuildPlayArgs("https://x/audio", 0)
+        Assert.Contains("-nodisp", a)
+        Assert.Contains("-autoexit", a)
+        Assert.DoesNotContain("-ss", a)
+        Assert.Equal("https://x/audio", a.Last())
+    End Sub
+
+    <Fact>
+    Public Sub PlayArgs_Seek_UsesInvariantNumbers()
+        Dim old = Globalization.CultureInfo.CurrentCulture
+        Try
+            Globalization.CultureInfo.CurrentCulture = New Globalization.CultureInfo("el-GR") ' comma as decimal separator
+            Dim a = PreviewPlayer.BuildPlayArgs("https://x/audio", 83.25)
+            Assert.Equal("83.3", a(a.IndexOf("-ss") + 1))
+        Finally
+            Globalization.CultureInfo.CurrentCulture = old
+        End Try
+    End Sub
+End Class

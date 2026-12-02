@@ -29,10 +29,11 @@ Public Class SearchForm
         InitializeComponent()
     End Sub
 
-    Public Sub New(options As DownloadOptions, settings As AppSettings, Optional initialQuery As String = "")
+    Public Sub New(options As DownloadOptions, settings As AppSettings, ffplayPath As String, Optional initialQuery As String = "")
         InitializeComponent()
         _options = options
         txtQuery.Text = initialQuery
+        pnlPlayer.Player = New PreviewPlayer(options, ffplayPath)
     End Sub
 
     Protected Overrides Sub OnThemeApplied()
@@ -125,14 +126,29 @@ Public Class SearchForm
         UpdateInfo()
     End Sub
 
-    Private Sub lvResults_DoubleClick(sender As Object, e As EventArgs) Handles lvResults.DoubleClick
-        ' Double-click a title = tick it
-        For Each p In lvResults.SelectedPickItems()
-            p.Checked = True
-        Next
-        lvResults.Invalidate()
-        UpdateInfo()
+    ' Double-click (or Enter) = listen; ticking is done with the box or Space
+    Private Async Sub lvResults_DoubleClick(sender As Object, e As EventArgs) Handles lvResults.DoubleClick
+        Await PlaySelectedAsync()
     End Sub
+
+    Private Async Sub lvResults_KeyDown(sender As Object, e As KeyEventArgs) Handles lvResults.KeyDown
+        If e.KeyCode = Keys.Enter Then
+            e.SuppressKeyPress = True
+            Await PlaySelectedAsync()
+        End If
+    End Sub
+
+    Private Async Sub pnlPlayer_PlayRequested(sender As Object, e As EventArgs) Handles pnlPlayer.PlayRequested
+        Await PlaySelectedAsync()
+    End Sub
+
+    Private Async Function PlaySelectedAsync() As Task
+        Dim p = lvResults.SelectedPickItems().FirstOrDefault()
+        If p Is Nothing Then p = lvResults.CheckedPicks().FirstOrDefault()
+        If p Is Nothing Then p = lvResults.PickItems().FirstOrDefault()
+        If p Is Nothing Then Return
+        Await pnlPlayer.PlayAsync(DirectCast(p.Data, MediaEntry))
+    End Function
 
     Private Sub UpdateInfo()
         Dim n = lvResults.CheckedPicks().Count
@@ -170,5 +186,6 @@ Public Class SearchForm
 
     Private Sub SearchForm_FormClosed(sender As Object, e As FormClosedEventArgs) Handles Me.FormClosed
         _cts?.Cancel()
+        pnlPlayer.StopPlayback()
     End Sub
 End Class

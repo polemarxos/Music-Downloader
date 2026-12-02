@@ -40,6 +40,29 @@ Public Class SlimProgressBar
         End Set
     End Property
 
+    ''' <summary>Click position as 0–1 (only when <see cref="Seekable"/>).</summary>
+    Public Event SeekRequested(fraction As Double)
+
+    Private _seekable As Boolean
+
+    <DefaultValue(False)>
+    Public Property Seekable As Boolean
+        Get
+            Return _seekable
+        End Get
+        Set(v As Boolean)
+            _seekable = v
+            Cursor = If(v, Cursors.Hand, Cursors.Default)
+        End Set
+    End Property
+
+    Protected Overrides Sub OnMouseDown(e As MouseEventArgs)
+        MyBase.OnMouseDown(e)
+        If _seekable AndAlso e.Button = MouseButtons.Left AndAlso Width > 0 Then
+            RaiseEvent SeekRequested(Math.Max(0, Math.Min(1, e.X / CDbl(Width))))
+        End If
+    End Sub
+
     Protected Overrides Sub OnPaint(e As PaintEventArgs)
         Dim g = e.Graphics
         g.SmoothingMode = SmoothingMode.AntiAlias

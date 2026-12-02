@@ -26,6 +26,7 @@ Partial Class SearchForm
         colTitle = New ColumnHeader()
         colChannel = New ColumnHeader()
         colLength = New ColumnHeader()
+        pnlPlayer = New PreviewBar()
         tlpBottom = New TableLayoutPanel()
         lblInfo = New Label()
         btnAdd = New ThemedButton()
@@ -43,13 +44,15 @@ Partial Class SearchForm
         tlpRoot.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100F))
         tlpRoot.Controls.Add(tlpTop, 0, 0)
         tlpRoot.Controls.Add(pnlList, 0, 1)
-        tlpRoot.Controls.Add(tlpBottom, 0, 2)
+        tlpRoot.Controls.Add(pnlPlayer, 0, 2)
+        tlpRoot.Controls.Add(tlpBottom, 0, 3)
         tlpRoot.Dock = DockStyle.Fill
         tlpRoot.Name = "tlpRoot"
         tlpRoot.Padding = New Padding(12)
-        tlpRoot.RowCount = 3
+        tlpRoot.RowCount = 4
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.Percent, 100F))
+        tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpRoot.TabIndex = 0
         '
@@ -102,7 +105,7 @@ Partial Class SearchForm
         lblEmpty.Dock = DockStyle.Fill
         lblEmpty.Name = "lblEmpty"
         lblEmpty.Tag = "muted"
-        lblEmpty.Text = "Search YouTube, then tick the songs you want."
+        lblEmpty.Text = "Search YouTube, double-click a song to listen, tick the ones you want."
         lblEmpty.TextAlign = ContentAlignment.MiddleCenter
         '
         ' lvResults
@@ -134,6 +137,14 @@ Partial Class SearchForm
         colLength.Text = "Length"
         colLength.Width = 70
         '
+        ' pnlPlayer
+        ' 
+        pnlPlayer.Dock = DockStyle.Fill
+        pnlPlayer.Margin = New Padding(0, 0, 0, 8)
+        pnlPlayer.Name = "pnlPlayer"
+        pnlPlayer.Size = New Size(796, 38)
+        pnlPlayer.TabIndex = 3
+        ' 
         ' tlpBottom
         '
         tlpBottom.AutoSize = True
@@ -220,6 +231,7 @@ Partial Class SearchForm
     Friend WithEvents colTitle As ColumnHeader
     Friend WithEvents colChannel As ColumnHeader
     Friend WithEvents colLength As ColumnHeader
+    Friend WithEvents pnlPlayer As PreviewBar
     Friend WithEvents tlpBottom As TableLayoutPanel
     Friend WithEvents lblInfo As Label
     Friend WithEvents btnAdd As ThemedButton

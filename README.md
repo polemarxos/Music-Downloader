@@ -5,8 +5,8 @@ Bandcamp and the other sites [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports
 
 ## Features
 - Paste links or plain song names (one per line), drag & drop links or `.txt` files
-- **Search** YouTube inside the app (thumbnails, channel, length) and tick the songs you want
-- **Playlist preview**: see the songs of a playlist first and untick the ones you don't want
+- **Search** YouTube inside the app (thumbnails, channel, length, all results), **listen before downloading**, and tick the songs you want
+- **Playlist preview**: see (and listen to) the songs of a playlist first and untick the ones you don't want
 - **Followed playlists / channels**: new songs are downloaded automatically every few hours
 - **History** of everything downloaded: search, play, show in folder, edit tags, download again
 - **Tag editor** (title, artist, album, year, track, genre, cover) and **clean tags**:

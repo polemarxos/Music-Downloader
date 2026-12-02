@@ -66,9 +66,11 @@ Public Class ToolsManager
     Public ReadOnly Property YtDlpPath As String
     Public ReadOnly Property FfmpegPath As String
     Public ReadOnly Property FfprobePath As String
+    ''' <summary>ffmpeg's player – used to listen to songs before downloading.</summary>
+    Public ReadOnly Property FfplayPath As String
     Public ReadOnly Property DenoPath As String
 
-    Private Shared ReadOnly ToolFileNames As String() = {"yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe", "deno.exe"}
+    Private Shared ReadOnly ToolFileNames As String() = {"yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe", "ffplay.exe", "deno.exe"}
 
     Public Sub New()
         If IsWritable(AppToolsFolder) Then
@@ -80,6 +82,7 @@ Public Class ToolsManager
         YtDlpPath = Path.Combine(ToolsFolder, "yt-dlp.exe")
         FfmpegPath = Path.Combine(ToolsFolder, "ffmpeg.exe")
         FfprobePath = Path.Combine(ToolsFolder, "ffprobe.exe")
+        FfplayPath = Path.Combine(ToolsFolder, "ffplay.exe")
         DenoPath = Path.Combine(ToolsFolder, "deno.exe")
     End Sub
 
@@ -120,7 +123,7 @@ Public Class ToolsManager
     End Function
 
     Public Function IsPresent(kind As ToolKind) As Boolean
-        If kind = ToolKind.Ffmpeg Then Return File.Exists(FfmpegPath) AndAlso File.Exists(FfprobePath)
+        If kind = ToolKind.Ffmpeg Then Return File.Exists(FfmpegPath) AndAlso File.Exists(FfprobePath) AndAlso File.Exists(FfplayPath)
         Return File.Exists(ToolPath(kind))
     End Function
 
@@ -246,7 +249,7 @@ Public Class ToolsManager
                 Dim zip = Path.Combine(ToolsFolder, "ffmpeg.zip.download")
                 Await DownloadFileAsync(FfmpegZipUrl, zip, name, progress, ct)
                 progress?.Report(New ToolProgress("Extracting ffmpeg..."))
-                Await Task.Run(Sub() ExtractExes(zip, {"ffmpeg.exe", "ffprobe.exe"}), ct)
+                Await Task.Run(Sub() ExtractExes(zip, {"ffmpeg.exe", "ffprobe.exe", "ffplay.exe"}), ct)
                 SafeDelete(zip)
 
             Case ToolKind.Deno

@@ -1,3 +1,10 @@
+# Music Downloader 2.3.0
+
+- **Listen before you download**: in Search and in Playlist preview, double-click a song (or select it and
+  press Play / Enter). A player bar shows what's playing, the time, and a progress bar you can click to
+  jump. Uses ffplay (part of ffmpeg); the app downloads the ffmpeg package once more to get it.
+- Double-click in Search now plays a song; ticking stays on the box or Space.
+
 # Music Downloader 2.2.0
 
 - **Search shows everything**: the first 50 results appear after ~2 seconds, then all other results

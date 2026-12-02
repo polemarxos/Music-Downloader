@@ -344,7 +344,7 @@ Public Class Form1
                     result.Add(New DownloadRequest(url))
                     Continue For
                 End If
-                Using dlg As New PlaylistPreviewForm(list, url, urls.Count - 1 - i)
+                Using dlg As New PlaylistPreviewForm(list, url, urls.Count - 1 - i, opts, _tools.FfplayPath)
                     dlg.ShowDialog(Me)
                     Select Case dlg.Choice
                         Case PreviewChoice.DownloadSelected
@@ -1022,7 +1022,7 @@ Public Class Form1
         End If
         Dim urls As List(Of String)
         Dim startNow As Boolean
-        Using dlg As New SearchForm(BuildOptions(), _settings)
+        Using dlg As New SearchForm(BuildOptions(), _settings, _tools.FfplayPath)
             If dlg.ShowDialog(Me) <> DialogResult.OK OrElse dlg.SelectedUrls.Count = 0 Then Return
             urls = dlg.SelectedUrls.ToList()
             startNow = dlg.DownloadNow

@@ -25,6 +25,7 @@ Partial Class PlaylistPreviewForm
         colTitle = New ColumnHeader()
         colChannel = New ColumnHeader()
         colLength = New ColumnHeader()
+        pnlPlayer = New PreviewBar()
         tlpBottom = New TableLayoutPanel()
         btnAll = New ThemedButton()
         btnNone = New ThemedButton()
@@ -44,14 +45,16 @@ Partial Class PlaylistPreviewForm
         tlpRoot.Controls.Add(lblTitle, 0, 0)
         tlpRoot.Controls.Add(lblSub, 0, 1)
         tlpRoot.Controls.Add(pnlList, 0, 2)
-        tlpRoot.Controls.Add(tlpBottom, 0, 3)
+        tlpRoot.Controls.Add(pnlPlayer, 0, 3)
+        tlpRoot.Controls.Add(tlpBottom, 0, 4)
         tlpRoot.Dock = DockStyle.Fill
         tlpRoot.Name = "tlpRoot"
         tlpRoot.Padding = New Padding(12)
-        tlpRoot.RowCount = 4
+        tlpRoot.RowCount = 5
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.Percent, 100F))
+        tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpRoot.TabIndex = 0
         '
@@ -71,7 +74,7 @@ Partial Class PlaylistPreviewForm
         lblSub.Margin = New Padding(0, 0, 0, 8)
         lblSub.Name = "lblSub"
         lblSub.Tag = "muted"
-        lblSub.Text = "Untick the songs you don't want."
+        lblSub.Text = "Untick the songs you don't want. Double-click a song to listen."
         '
         ' pnlList
         '
@@ -116,6 +119,14 @@ Partial Class PlaylistPreviewForm
         colLength.Text = "Length"
         colLength.Width = 70
         '
+        ' pnlPlayer
+        ' 
+        pnlPlayer.Dock = DockStyle.Fill
+        pnlPlayer.Margin = New Padding(0, 0, 0, 8)
+        pnlPlayer.Name = "pnlPlayer"
+        pnlPlayer.Size = New Size(796, 38)
+        pnlPlayer.TabIndex = 2
+        ' 
         ' tlpBottom
         '
         tlpBottom.AutoSize = True
@@ -216,6 +227,7 @@ Partial Class PlaylistPreviewForm
     Friend WithEvents colTitle As ColumnHeader
     Friend WithEvents colChannel As ColumnHeader
     Friend WithEvents colLength As ColumnHeader
+    Friend WithEvents pnlPlayer As PreviewBar
     Friend WithEvents tlpBottom As TableLayoutPanel
     Friend WithEvents btnAll As ThemedButton
     Friend WithEvents btnNone As ThemedButton
