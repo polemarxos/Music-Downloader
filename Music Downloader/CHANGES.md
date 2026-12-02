@@ -1,3 +1,10 @@
+# Music Downloader 2.2.0
+
+- **Search shows everything**: the first 50 results appear after ~2 seconds, then all other results
+  YouTube has (usually a few hundred) are added in the background. "Stop" ends the loading.
+  The "10/20/30/50 results" box is gone.
+- Thumbnails in Search and Playlist preview load only for the rows you scroll to, so long lists stay fast.
+
 # Music Downloader 2.1.0
 
 ## Release & update

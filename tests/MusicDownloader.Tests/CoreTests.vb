@@ -165,3 +165,17 @@ Public Class FormatTests
         Assert.Equal("1.5 MB/s", FormatHelper.Speed(1.5 * 1024 * 1024))
     End Sub
 End Class
+
+Public Class SearchMergeTests
+    <Fact>
+    Public Sub OnlyNew_SkipsResultsAlreadyShown_AndKeepsOrder()
+        Dim seen As New HashSet(Of String)
+        Dim firstPage = {New MediaEntry With {.Id = "a"}, New MediaEntry With {.Id = "b"}}
+        Assert.Equal(2, MediaQuery.OnlyNew(firstPage, seen).Count)
+
+        Dim all = {New MediaEntry With {.Id = "a"}, New MediaEntry With {.Id = "b"},
+                   New MediaEntry With {.Id = "c"}, New MediaEntry With {.Id = "d"}, New MediaEntry With {.Id = "c"}}
+        Dim rest = MediaQuery.OnlyNew(all, seen)
+        Assert.Equal({"c", "d"}, rest.Select(Function(m) m.Id).ToArray())
+    End Sub
+End Class

@@ -18,7 +18,6 @@ Partial Class SearchForm
         tlpRoot = New TableLayoutPanel()
         tlpTop = New TableLayoutPanel()
         txtQuery = New TextBox()
-        cboCount = New ThemedComboBox()
         btnSearch = New ThemedButton()
         pnlList = New Panel()
         lblEmpty = New Label()
@@ -57,13 +56,11 @@ Partial Class SearchForm
         ' tlpTop
         '
         tlpTop.AutoSize = True
-        tlpTop.ColumnCount = 3
+        tlpTop.ColumnCount = 2
         tlpTop.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100F))
         tlpTop.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
-        tlpTop.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         tlpTop.Controls.Add(txtQuery, 0, 0)
-        tlpTop.Controls.Add(cboCount, 1, 0)
-        tlpTop.Controls.Add(btnSearch, 2, 0)
+        tlpTop.Controls.Add(btnSearch, 1, 0)
         tlpTop.Dock = DockStyle.Fill
         tlpTop.Margin = New Padding(0, 0, 0, 8)
         tlpTop.Name = "tlpTop"
@@ -81,21 +78,12 @@ Partial Class SearchForm
         txtQuery.PlaceholderText = "Artist, song, album…"
         txtQuery.TabIndex = 0
         '
-        ' cboCount
-        '
-        cboCount.Anchor = AnchorStyles.Left
-        cboCount.Items.AddRange(New Object() {"10 results", "20 results", "30 results", "50 results"})
-        cboCount.Margin = New Padding(0, 0, 8, 0)
-        cboCount.Name = "cboCount"
-        cboCount.Size = New Size(110, 26)
-        cboCount.TabIndex = 1
-        '
         ' btnSearch
         '
         btnSearch.Margin = New Padding(0)
         btnSearch.Name = "btnSearch"
         btnSearch.Size = New Size(110, 32)
-        btnSearch.TabIndex = 2
+        btnSearch.TabIndex = 1
         btnSearch.Tag = "primary"
         btnSearch.Text = "Search"
         '
@@ -224,7 +212,6 @@ Partial Class SearchForm
     Friend WithEvents tlpRoot As TableLayoutPanel
     Friend WithEvents tlpTop As TableLayoutPanel
     Friend WithEvents txtQuery As TextBox
-    Friend WithEvents cboCount As ThemedComboBox
     Friend WithEvents btnSearch As ThemedButton
     Friend WithEvents pnlList As Panel
     Friend WithEvents lblEmpty As Label

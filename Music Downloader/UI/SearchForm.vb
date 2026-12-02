@@ -1,21 +1,28 @@
 Imports System.Threading
 
-''' <summary>Search YouTube and pick songs. Result: <see cref="SelectedUrls"/> and <see cref="DownloadNow"/>.</summary>
+''' <summary>
+''' Search YouTube and pick songs. Shows the first 50 results after ~2 s, then loads all the
+''' others in the background (YouTube gives a few hundred). Result: <see cref="SelectedUrls"/>
+''' and <see cref="DownloadNow"/>.
+''' </summary>
 Public Class SearchForm
 
+    Private Const FirstPage As Integer = 50
+
     Private ReadOnly _options As DownloadOptions
-    Private ReadOnly _settings As AppSettings
     Private ReadOnly _query As New MediaQuery()
     Private _cts As CancellationTokenSource
-    Private Shared ReadOnly Counts As Integer() = {10, 20, 30, 50}
+    Private _searching As Boolean
+    Private ReadOnly _shownIds As New HashSet(Of String)(StringComparer.Ordinal)
+    Private _downloadNow As Boolean
 
     Public ReadOnly Property SelectedUrls As New List(Of String)
+
     Public ReadOnly Property DownloadNow As Boolean
         Get
             Return _downloadNow
         End Get
     End Property
-    Private _downloadNow As Boolean
 
     ''' <summary>For the designer only.</summary>
     Public Sub New()
@@ -25,9 +32,7 @@ Public Class SearchForm
     Public Sub New(options As DownloadOptions, settings As AppSettings, Optional initialQuery As String = "")
         InitializeComponent()
         _options = options
-        _settings = settings
         txtQuery.Text = initialQuery
-        cboCount.SelectedIndex = Math.Max(0, Array.IndexOf(Counts, settings.SearchResultCount))
     End Sub
 
     Protected Overrides Sub OnThemeApplied()
@@ -41,35 +46,68 @@ Public Class SearchForm
         If txtQuery.Text.Trim() <> "" Then btnSearch.PerformClick()
     End Sub
 
+    ' The button is "Search" when idle and "Stop" while results are loading
     Private Async Sub btnSearch_Click(sender As Object, e As EventArgs) Handles btnSearch.Click
+        If _searching Then
+            _cts?.Cancel()
+            Return
+        End If
         Dim q = txtQuery.Text.Trim()
         If q = "" OrElse _options Is Nothing Then Return
-        _cts?.Cancel()
+
         _cts = New CancellationTokenSource()
         Dim ct = _cts.Token
-        Dim count = Counts(Math.Max(0, cboCount.SelectedIndex))
-        _settings.SearchResultCount = count
-
-        btnSearch.Enabled = False
+        SetSearching(True)
         lvResults.Items.Clear()
+        _shownIds.Clear()
         ShowEmpty("Searching…")
+        UpdateInfo()
         Try
-            Dim result = Await _query.SearchAsync(q, count, _options, ct)
+            ' 1) First page – quick
+            Dim first = Await _query.SearchAsync(q, FirstPage, _options, ct)
             If ct.IsCancellationRequested OrElse IsDisposed Then Return
-            lvResults.BeginUpdate()
-            For Each m In result.Entries
-                lvResults.AddRow(New PickItem With {.ThumbUrl = m.ThumbnailUrl, .Data = m}, "", m.Title, m.Uploader, m.DurationText).ToolTipText = m.Url
-            Next
-            lvResults.EndUpdate()
-            ShowEmpty(If(result.Entries.Count = 0, "Nothing found.", Nothing))
-            lvResults.LoadThumbnailsAsync()
-            UpdateInfo()
+            AddResults(first.Entries)
+            ShowEmpty(If(first.Entries.Count = 0, "Nothing found.", Nothing))
+            If first.Entries.Count < FirstPage Then Return ' that was everything
+
+            ' 2) Everything else – YouTube only answers once it has collected all pages
+            lblInfo.Text = $"{lvResults.Items.Count} shown · loading the rest…"
+            Dim all = Await _query.SearchAllAsync(q, _options, ct)
+            If ct.IsCancellationRequested OrElse IsDisposed Then Return
+            AddResults(all.Entries)
         Catch ex As OperationCanceledException
         Catch ex As Exception
-            ShowEmpty("Search failed: " & ex.Message)
+            If IsDisposed Then Return
+            If lvResults.Items.Count = 0 Then
+                ShowEmpty("Search failed: " & ex.Message)
+            Else
+                lblInfo.Text = "Could not load more results: " & ex.Message
+            End If
         Finally
-            If Not IsDisposed Then btnSearch.Enabled = True
+            If Not IsDisposed Then
+                SetSearching(False)
+                UpdateInfo()
+            End If
         End Try
+    End Sub
+
+    ''' <summary>Adds results that are not shown yet (keeps YouTube's order).</summary>
+    Private Sub AddResults(entries As IEnumerable(Of MediaEntry))
+        Dim fresh = MediaQuery.OnlyNew(entries, _shownIds)
+        If fresh.Count = 0 Then Return
+        lvResults.BeginUpdate()
+        For Each m In fresh
+            lvResults.AddRow(New PickItem With {.ThumbUrl = m.ThumbnailUrl, .Data = m}, "", m.Title, m.Uploader, m.DurationText).ToolTipText = m.Url
+        Next
+        lvResults.EndUpdate()
+    End Sub
+
+    Private Sub SetSearching(value As Boolean)
+        _searching = value
+        btnSearch.Text = If(value, "Stop", "Search")
+        btnSearch.Tag = If(value, Nothing, "primary")
+        btnSearch.Invalidate()
+        txtQuery.ReadOnly = value
     End Sub
 
     Private Sub ShowEmpty(text As String)
@@ -100,7 +138,13 @@ Public Class SearchForm
         Dim n = lvResults.CheckedPicks().Count
         btnAdd.Enabled = n > 0
         btnDownload.Enabled = n > 0
-        lblInfo.Text = If(n = 0, "Tip: click the box or press Space to select.", $"{n} selected")
+        If _searching AndAlso lvResults.Items.Count > 0 Then
+            lblInfo.Text = $"{lvResults.Items.Count} shown · loading the rest…" & If(n > 0, $" · {n} selected", "")
+        ElseIf lvResults.Items.Count > 0 Then
+            lblInfo.Text = $"{lvResults.Items.Count} results" & If(n > 0, $" · {n} selected", " · click the box or press Space to select")
+        Else
+            lblInfo.Text = "Tip: click the box or press Space to select."
+        End If
     End Sub
 
     Private Sub Finish(startNow As Boolean)

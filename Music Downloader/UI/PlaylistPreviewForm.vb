@@ -48,7 +48,6 @@ Public Class PlaylistPreviewForm
 
     Private Sub PlaylistPreviewForm_Shown(sender As Object, e As EventArgs) Handles Me.Shown
         lvItems.FitColumns()
-        lvItems.LoadThumbnailsAsync()
         btnOk.Focus()
     End Sub
 

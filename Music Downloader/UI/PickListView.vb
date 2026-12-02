@@ -10,6 +10,7 @@ Public Class PickItem
     Public Property Thumb As Image
     Public Property Data As Object
     Public Property Dimmed As Boolean
+    Friend Property ThumbRequested As Boolean
 End Class
 
 ''' <summary>
@@ -120,31 +121,25 @@ Public Class PickListView
         RaiseEvent CheckChanged(Me, EventArgs.Empty)
     End Sub
 
-    ''' <summary>Downloads the thumbnails in the background (max 6 at a time).</summary>
-    Public Async Sub LoadThumbnailsAsync()
-        Dim todo = Items.Cast(Of ListViewItem)().Where(Function(l)
-                                                           Dim p = TryCast(l.Tag, PickItem)
-                                                           Return p IsNot Nothing AndAlso p.Thumb Is Nothing AndAlso p.ThumbUrl <> ""
-                                                       End Function).ToList()
-        Dim tasks = todo.Select(Async Function(lvi)
-                                    Dim p = DirectCast(lvi.Tag, PickItem)
-                                    Await ThumbGate.WaitAsync()
-                                    Try
-                                        Dim bytes = Await Http.GetByteArrayAsync(p.ThumbUrl)
-                                        Using ms As New IO.MemoryStream(bytes), img = Image.FromStream(ms)
-                                            p.Thumb = MakeThumb(img)
-                                        End Using
-                                    Catch
-                                        ' no thumbnail – not important
-                                    Finally
-                                        ThumbGate.Release()
-                                    End Try
-                                    If Not IsDisposed AndAlso lvi.ListView Is Me Then Invalidate(lvi.Bounds)
-                                End Function).ToList()
+    ''' <summary>
+    ''' Loads one thumbnail (max 6 at a time). Called while drawing, so only rows that are actually
+    ''' on screen download their picture – a list of 500 search results stays light.
+    ''' </summary>
+    Private Async Sub RequestThumb(lvi As ListViewItem, p As PickItem)
+        p.ThumbRequested = True
+        Await ThumbGate.WaitAsync()
         Try
-            Await Task.WhenAll(tasks)
+            If IsDisposed OrElse lvi.ListView IsNot Me Then Return ' row gone (new search / closed)
+            Dim bytes = Await Http.GetByteArrayAsync(p.ThumbUrl)
+            Using ms As New IO.MemoryStream(bytes), img = Image.FromStream(ms)
+                p.Thumb = MakeThumb(img)
+            End Using
         Catch
+            ' no thumbnail – not important
+        Finally
+            ThumbGate.Release()
         End Try
+        If Not IsDisposed AndAlso lvi.ListView Is Me Then Invalidate(lvi.Bounds)
     End Sub
 
     Private Function MakeThumb(img As Image) As Image
@@ -235,6 +230,7 @@ Public Class PickListView
                 Dim th = LogicalToDeviceUnits(44)
                 Dim tw = CInt(th * 16 / 9)
                 Dim tr As New Rectangle(r.X, r.Y + (r.Height - th) \ 2, tw, th)
+                If p IsNot Nothing AndAlso p.Thumb Is Nothing AndAlso p.ThumbUrl <> "" AndAlso Not p.ThumbRequested Then RequestThumb(e.Item, p)
                 If p?.Thumb IsNot Nothing Then
                     g.DrawImage(p.Thumb, tr)
                 Else

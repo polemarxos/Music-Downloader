@@ -41,6 +41,24 @@ Public Class MediaQuery
         Return Await QueryAsync($"ytsearch{count}:{query}", o, ct)
     End Function
 
+    ''' <summary>
+    ''' Every result YouTube gives for the search (usually a few hundred). yt-dlp prints them only after
+    ''' collecting all pages (~15 s), so show a first page with <see cref="SearchAsync"/> before this.
+    ''' </summary>
+    Public Async Function SearchAllAsync(query As String, o As DownloadOptions, ct As CancellationToken) As Task(Of MediaList)
+        Return Await QueryAsync($"ytsearchall:{query}", o, ct)
+    End Function
+
+    ''' <summary>Entries whose id is not in <paramref name="seen"/> yet (adds them to it), in the original order.</summary>
+    Public Shared Function OnlyNew(entries As IEnumerable(Of MediaEntry), seen As HashSet(Of String)) As List(Of MediaEntry)
+        Dim result As New List(Of MediaEntry)
+        For Each m In entries
+            Dim key = If(m.Id <> "", m.Id, m.Url)
+            If key = "" OrElse seen.Add(key) Then result.Add(m)
+        Next
+        Return result
+    End Function
+
     Public Async Function GetListAsync(url As String, o As DownloadOptions, ct As CancellationToken) As Task(Of MediaList)
         Return Await QueryAsync(url, o, ct)
     End Function
