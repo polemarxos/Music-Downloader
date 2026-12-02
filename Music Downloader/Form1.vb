@@ -410,7 +410,13 @@ Public Class Form1
         SaveSettingsFromUi()
         _settings.Save()
         Dim opts = BuildOptions()   ' read all UI values here, on the UI thread
-        If forceArchive Then opts.UseArchive = True
+        If forceArchive Then
+            opts.UseArchive = True
+        ElseIf opts.UseArchive Then
+            ' Files deleted since they were downloaded may be downloaded again
+            Dim freed = _history.ForgetDeletedFiles()
+            If freed > 0 Then Log($"{freed} song(s) you deleted from disk can be downloaded again.", LogKind.Info)
+        End If
         Dim urls = requests.Select(Function(r) r.Url).ToList()
 
         Dim work = _service.RunAsync(requests, opts)

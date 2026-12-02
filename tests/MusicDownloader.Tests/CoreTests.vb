@@ -291,6 +291,28 @@ Public Class LibraryTests
     End Sub
 
     <Fact>
+    Public Sub DeletedDownloads_OnlySongsWithNoFileLeft()
+        Dim dir = IO.Path.Combine(IO.Path.GetTempPath(), "md-hist-" & Guid.NewGuid().ToString("N"))
+        IO.Directory.CreateDirectory(dir)
+        Try
+            Dim kept = IO.Path.Combine(dir, "kept.mp3")
+            IO.File.WriteAllText(kept, "x")
+            Dim entries As New List(Of HistoryEntry) From {
+                New HistoryEntry With {.VideoId = "aaa", .ExtractorKey = "Youtube", .FilePath = kept},
+                New HistoryEntry With {.VideoId = "bbb", .ExtractorKey = "Youtube", .FilePath = IO.Path.Combine(dir, "deleted.mp3")},
+                New HistoryEntry With {.VideoId = "ccc", .ExtractorKey = "Youtube", .FilePath = IO.Path.Combine(dir, "01 - gone.m4a")},
+                New HistoryEntry With {.VideoId = "ccc", .ExtractorKey = "Youtube", .FilePath = kept},
+                New HistoryEntry With {.VideoId = "", .FilePath = IO.Path.Combine(dir, "noid.mp3")}}
+            Dim gone = HistoryStore.DeletedDownloads(entries)
+            Assert.Single(gone)
+            Assert.Equal("bbb", gone(0).Id)
+            Assert.Equal("youtube bbb", DownloadArchive.LineFor(gone(0).ExtractorKey, gone(0).Id))
+        Finally
+            IO.Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
     Public Sub Build_MissingFolder_IsEmpty()
         Assert.Equal(0, LibraryIndex.Build("Z:\does\not\exist").Count)
     End Sub

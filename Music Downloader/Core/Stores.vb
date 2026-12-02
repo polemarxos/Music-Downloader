@@ -1,4 +1,4 @@
-Imports System.IO
+﻿Imports System.IO
 Imports System.Text.Json
 
 ''' <summary>Small JSON file helper (atomic save, never throws on load).</summary>
@@ -71,6 +71,25 @@ Public Class HistoryStore
         If alsoAllowRedownload Then DownloadArchive.Remove(list.Select(Function(e) (e.ExtractorKey, e.VideoId)))
         Save()
     End Sub
+
+    ''' <summary>
+    ''' Songs whose files were all deleted by the user. They are taken out of the download archive,
+    ''' so "Skip songs downloaded before" downloads them again instead of saying "already downloaded".
+    ''' Returns how many songs can be downloaded again.
+    ''' </summary>
+    Public Function ForgetDeletedFiles() As Integer
+        Dim gone = DeletedDownloads(Entries)
+        If gone.Count > 0 Then DownloadArchive.Remove(gone)
+        Return gone.Count
+    End Function
+
+    ''' <summary>Songs (extractor, id) none of whose files exist any more. Entries without a file or id are ignored.</summary>
+    Public Shared Function DeletedDownloads(entries As IEnumerable(Of HistoryEntry)) As List(Of (ExtractorKey As String, Id As String))
+        Return entries.Where(Function(e) e.VideoId <> "" AndAlso e.FilePath <> "").
+                       GroupBy(Function(e) DownloadArchive.LineFor(e.ExtractorKey, e.VideoId)).
+                       Where(Function(g) Not g.Any(Function(e) File.Exists(e.FilePath))).
+                       Select(Function(g) (g.First().ExtractorKey, g.First().VideoId)).ToList()
+    End Function
 
     Public Sub Clear()
         Entries.Clear()

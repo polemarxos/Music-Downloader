@@ -1,3 +1,10 @@
+# Music Downloader 2.5.1
+
+- **Deleted songs can be downloaded again**: "Skip songs downloaded before" no longer skips a song
+  whose file you deleted – before each download the app checks the History and forgets songs whose files
+  are gone. Songs skipped for this reason now say "Skipped – downloaded before", and right-click → error
+  explains how to get them anyway.
+
 # Music Downloader 2.5.0
 
 - **Add links while it downloads**: while downloads are running, the Download button becomes

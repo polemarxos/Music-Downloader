@@ -1,4 +1,4 @@
-Imports System.Diagnostics
+﻿Imports System.Diagnostics
 Imports System.Globalization
 Imports System.IO
 Imports System.Text
@@ -486,7 +486,9 @@ Public Class DownloadService
                     item.VideoId = m.Groups(1).Value
                     item.Title = If(m.Groups(2).Success AndAlso m.Groups(2).Value <> "", m.Groups(2).Value, m.Groups(1).Value)
                     item.Status = ItemStatus.Skipped
-                    item.Detail = "Skipped (already downloaded)"
+                    item.Detail = "Skipped – downloaded before"
+                    item.ErrorText = "This song is in the list of songs downloaded before (download-archive.txt)." & vbCrLf &
+                        "To get it again, untick 'Skip songs downloaded before', or select it in History and press 'Download again'."
                     item.Percent = 100
                     j.ById(item.VideoId) = item
                 End SyncLock
