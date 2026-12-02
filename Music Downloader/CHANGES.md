@@ -1,4 +1,16 @@
-# Music Downloader 2.0.1
+# Music Downloader 2.1.0
+
+## Release & update
+- Two downloads per release: `MusicDownloader-standalone.exe` (.NET included, runs anywhere) and
+  `MusicDownloader.exe` (smaller, needs the .NET 10 Desktop Runtime). Each copy updates itself with
+  the exe of its own edition.
+- Releases are built and tested automatically by GitHub Actions (`.github/workflows/build.yml`);
+  a failing test stops the release.
+- Automated tests for the core logic (`tests/MusicDownloader.Tests`).
+
+(2.0.1 was never released – its features below are part of 2.1.0.)
+
+## Features (from 2.0.1)
 
 ## New
 - **Search** button (Ctrl+F): search YouTube inside the app, see thumbnails, channel and length,

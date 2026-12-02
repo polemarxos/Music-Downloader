@@ -18,7 +18,7 @@ Public Class Form1
     Private _closeWhenIdle As Boolean
     Private _rowHeightImages As ImageList
     Private ReadOnly _appUpdater As New AppUpdater()
-    Private _stagedUpdate As String = ""        ' folder with a downloaded new version, installed on exit
+    Private _stagedUpdate As String = ""        ' downloaded new exe, installed when the app closes
     Private _stagedVersion As String = ""
     Private _restartAfterUpdate As Boolean
 

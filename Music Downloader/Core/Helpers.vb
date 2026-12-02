@@ -18,6 +18,24 @@ Public Module FormatHelper
         Return Bytes(bytesPerSec) & "/s"
     End Function
 
+    ' 1,2,3,5,7,8 -> "1-3,5,7-8" for yt-dlp --playlist-items (keeps the command short for big playlists)
+    Public Function CompactRanges(indices As IEnumerable(Of Integer)) As String
+        Dim sorted = indices.Distinct().OrderBy(Function(n) n).ToList()
+        Dim parts As New List(Of String)
+        Dim i = 0
+        While i < sorted.Count
+            Dim first = sorted(i)
+            Dim last = first
+            While i + 1 < sorted.Count AndAlso sorted(i + 1) = last + 1
+                i += 1
+                last = sorted(i)
+            End While
+            parts.Add(If(first = last, first.ToString(), $"{first}-{last}"))
+            i += 1
+        End While
+        Return String.Join(",", parts)
+    End Function
+
     Public Function Eta(seconds As Double) As String
         If seconds < 0 OrElse Double.IsNaN(seconds) Then Return ""
         Dim ts = TimeSpan.FromSeconds(Math.Round(seconds))

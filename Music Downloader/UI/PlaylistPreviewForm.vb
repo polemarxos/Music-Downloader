@@ -73,7 +73,7 @@ Public Class PlaylistPreviewForm
     Private Sub btnOk_Click(sender As Object, e As EventArgs) Handles btnOk.Click
         Dim all = lvItems.PickItems()
         Dim chosen = all.Where(Function(p) p.Checked).Select(Function(p) DirectCast(p.Data, MediaEntry).Index).ToList()
-        PlaylistItems = If(chosen.Count = all.Count, "", CompactRanges(chosen))
+        PlaylistItems = If(chosen.Count = all.Count, "", FormatHelper.CompactRanges(chosen))
         _choice = PreviewChoice.DownloadSelected
         DialogResult = DialogResult.OK
         Close()
@@ -91,21 +91,4 @@ Public Class PlaylistPreviewForm
         Close()
     End Sub
 
-    ''' <summary>1,2,3,5,7,8 -> "1-3,5,7-8" (keeps the yt-dlp command short for big playlists).</summary>
-    Public Shared Function CompactRanges(indices As List(Of Integer)) As String
-        Dim sorted = indices.Distinct().OrderBy(Function(n) n).ToList()
-        Dim parts As New List(Of String)
-        Dim i = 0
-        While i < sorted.Count
-            Dim start = sorted(i)
-            Dim [end] = start
-            While i + 1 < sorted.Count AndAlso sorted(i + 1) = [end] + 1
-                i += 1
-                [end] = sorted(i)
-            End While
-            parts.Add(If(start = [end], start.ToString(), $"{start}-{[end]}"))
-            i += 1
-        End While
-        Return String.Join(",", parts)
-    End Function
 End Class

@@ -1,0 +1,167 @@
+Imports Xunit
+
+Public Class VersionTests
+    <Theory>
+    <InlineData("2.1.0", "2.0.1", 1)>
+    <InlineData("2.0.10", "2.0.9", 1)>
+    <InlineData("2026.11.23", "2026.11.23", 0)>
+    <InlineData("2025.10.22.1", "2025.10.22", 1)>
+    <InlineData("2.5.6", "2.10.0", -1)>
+    <InlineData("v9.1", "8.0.1", 1)>
+    Public Sub CompareVersions_ComparesNumerically(a As String, b As String, expected As Integer)
+        Assert.Equal(expected, Math.Sign(ToolsManager.CompareVersions(a, b)))
+    End Sub
+
+    <Fact>
+    Public Sub UnknownInstalledVersion_IsNeverAnUpdate()
+        ' Otherwise an unreadable version would reinstall the tool on every start
+        Dim info As New ToolInfo With {.InstalledVersion = "unknown", .LatestVersion = "9.1"}
+        Assert.False(info.UpdateAvailable)
+    End Sub
+
+    <Fact>
+    Public Sub NewerTool_IsAnUpdate()
+        Dim info As New ToolInfo With {.InstalledVersion = "8.0.1", .LatestVersion = "9.1"}
+        Assert.True(info.UpdateAvailable)
+    End Sub
+
+    <Fact>
+    Public Sub AppUpdater_StandaloneOnlyDownloadsStandalone()
+        ' A PC without .NET must never get the exe that needs .NET
+        Assert.Equal({"MusicDownloader-standalone.exe"}, AppUpdater.AssetCandidates(True))
+    End Sub
+
+    <Fact>
+    Public Sub AppUpdater_NormalEditionFallsBackToStandalone()
+        Assert.Equal({"MusicDownloader.exe", "MusicDownloader-standalone.exe"}, AppUpdater.AssetCandidates(False))
+    End Sub
+
+    <Fact>
+    Public Sub AppUpdater_IgnoresMissingOrOlderTags()
+        Assert.False(AppUpdater.IsNewer(""))
+        Assert.False(AppUpdater.IsNewer("v0.0.1"))
+        Assert.True(AppUpdater.IsNewer("v999.0.0"))
+    End Sub
+End Class
+
+Public Class TemplateTests
+    Private Shared Function Opts(template As String, subfolder As Boolean) As DownloadOptions
+        Return New DownloadOptions With {.FileNameTemplate = template, .PlaylistSubfolder = subfolder}
+    End Function
+
+    <Fact>
+    Public Sub PlaylistFolder_UsesDotForSingleSongs()
+        Assert.Equal("%(playlist_title|.)s/%(title)s.%(ext)s", DownloadService.OutputTemplate(Opts("Title", True)))
+    End Sub
+
+    <Fact>
+    Public Sub NoPlaylistFolder()
+        Assert.Equal("%(title)s.%(ext)s", DownloadService.OutputTemplate(Opts("Title", False)))
+    End Sub
+
+    <Fact>
+    Public Sub ArtistTitle_PrefersCleanedTags()
+        Dim t = DownloadService.OutputTemplate(Opts("Artist - Title", False))
+        Assert.StartsWith("%(meta_artist,", t)
+        Assert.Contains("%(meta_title,", t)
+    End Sub
+
+    <Theory>
+    <InlineData("Best", "0")>
+    <InlineData("High", "192K")>
+    <InlineData("Medium", "128K")>
+    <InlineData("Low", "64K")>
+    Public Sub QualityArg_MapsNames(name As String, expected As String)
+        Assert.Equal(expected, DownloadService.QualityArg(name))
+    End Sub
+End Class
+
+Public Class LoginHintTests
+    <Fact>
+    Public Sub PersonalizedSoundCloudMix_ExplainsLogin()
+        Dim line = "ERROR: [soundcloud:set] discover/sets/personalized-tracks::dfgweumrrl4y:554484609: Unable to download JSON metadata: HTTP Error 404: Not Found"
+        Assert.Contains("personalized SoundCloud mix", DownloadService.LoginHint(line))
+    End Sub
+
+    <Fact>
+    Public Sub AgeRestricted_ExplainsLogin()
+        Assert.Contains("logged in", DownloadService.LoginHint("ERROR: [youtube] abc: Sign in to confirm your age"))
+    End Sub
+
+    <Fact>
+    Public Sub NormalError_HasNoHint()
+        Assert.Equal("", DownloadService.LoginHint("ERROR: [generic] x: HTTP Error 404: Not Found"))
+    End Sub
+End Class
+
+Public Class PlaylistTests
+    <Theory>
+    <InlineData(New Integer() {1, 2, 3, 5, 7, 8}, "1-3,5,7-8")>
+    <InlineData(New Integer() {4}, "4")>
+    <InlineData(New Integer() {3, 1, 2, 2}, "1-3")>
+    Public Sub CompactRanges_MakesShortRanges(indices As Integer(), expected As String)
+        Assert.Equal(expected, FormatHelper.CompactRanges(indices))
+    End Sub
+
+    <Theory>
+    <InlineData("https://www.youtube.com/playlist?list=PL123", True)>
+    <InlineData("https://www.youtube.com/watch?v=abc&list=RD123", True)>
+    <InlineData("https://soundcloud.com/user/sets/my-set", True)>
+    <InlineData("https://www.youtube.com/@SomeChannel", True)>
+    <InlineData("https://www.youtube.com/watch?v=abc", False)>
+    <InlineData("ytsearch1:daft punk", False)>
+    Public Sub LooksLikePlaylist(url As String, expected As Boolean)
+        Assert.Equal(expected, MediaQuery.LooksLikePlaylist(url))
+    End Sub
+
+    <Fact>
+    Public Sub Parse_FlatPlaylist()
+        Dim json = "{""_type"":""playlist"",""title"":""My Mix"",""entries"":[" &
+                   "{""id"":""kPa7bsKwL-c"",""ie_key"":""Youtube"",""title"":""Song A"",""url"":""https://www.youtube.com/watch?v=kPa7bsKwL-c"",""channel"":""Artist"",""duration"":215.0}," &
+                   "{""id"":""XXYlFuWEuKI"",""ie_key"":""Youtube"",""title"":""Song B"",""url"":""https://www.youtube.com/watch?v=XXYlFuWEuKI""}]}"
+        Dim list = MediaQuery.Parse(json)
+        Assert.True(list.IsPlaylist)
+        Assert.Equal("My Mix", list.Title)
+        Assert.Equal(2, list.Entries.Count)
+        Assert.Equal(1, list.Entries(0).Index)
+        Assert.Equal(2, list.Entries(1).Index)
+        Assert.Equal("Artist", list.Entries(0).Uploader)
+        Assert.Equal("3:35", list.Entries(0).DurationText)
+        Assert.Equal("https://i.ytimg.com/vi/kPa7bsKwL-c/mqdefault.jpg", list.Entries(0).ThumbnailUrl)
+    End Sub
+
+    <Fact>
+    Public Sub Parse_SingleVideo_IsNotAPlaylist()
+        Dim list = MediaQuery.Parse("{""id"":""abc"",""extractor_key"":""Youtube"",""title"":""One"",""webpage_url"":""https://www.youtube.com/watch?v=abc""}")
+        Assert.False(list.IsPlaylist)
+        Assert.Single(list.Entries)
+    End Sub
+
+    <Fact>
+    Public Sub Parse_MissingTitle_GetsFallback()
+        Dim list = MediaQuery.Parse("{""entries"":[{""id"":""123"",""ie_key"":""Soundcloud""}]}")
+        Assert.Equal("Track 1", list.Entries(0).Title)
+    End Sub
+
+    <Fact>
+    Public Sub ArchiveLine_MatchesYtDlpFormat()
+        Assert.Equal("youtube kPa7bsKwL-c", DownloadArchive.LineFor("Youtube", "kPa7bsKwL-c"))
+    End Sub
+End Class
+
+Public Class FormatTests
+    <Theory>
+    <InlineData(35.0, "0:35")>
+    <InlineData(215.0, "3:35")>
+    <InlineData(3725.0, "1:02:05")>
+    <InlineData(-1.0, "")>
+    Public Sub Eta(seconds As Double, expected As String)
+        Assert.Equal(expected, FormatHelper.Eta(seconds))
+    End Sub
+
+    <Fact>
+    Public Sub Speed_IsEmptyWhenUnknown()
+        Assert.Equal("", FormatHelper.Speed(0))
+        Assert.Equal("1.5 MB/s", FormatHelper.Speed(1.5 * 1024 * 1024))
+    End Sub
+End Class

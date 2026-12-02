@@ -23,22 +23,22 @@ Bandcamp and the other sites [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports
 - **Automatic updates** – of the app itself (from this repo's Releases) and of yt-dlp, ffmpeg and Deno
 
 ## Install
-1. Download `MusicDownloader-win-x64.zip` from [Releases](https://github.com/polemarxos/Music-Downloader/releases/latest),
-   unzip it to a folder you can write to (e.g. `D:\Apps\Music Downloader`) and run `Music Downloader.exe`.
-   It is a single file with .NET included – nothing else to install.
-2. On first start the app downloads yt-dlp, ffmpeg and Deno by itself.
+1. Open [Releases](https://github.com/polemarxos/Music-Downloader/releases/latest) and download **one** file:
+   - `MusicDownloader-standalone.exe` – runs on any Windows 10/11 PC (x64), nothing else to install
+   - `MusicDownloader.exe` – smaller, needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+2. Put it in a folder you can write to (e.g. `D:\Apps\Music Downloader`) and run it.
+3. On first start the app downloads yt-dlp, ffmpeg and Deno by itself. It updates itself (and the tools) automatically.
 
-Everything the app creates is kept next to `Music Downloader.exe`: `settings.json`, `download-archive.txt`
-(songs already downloaded), `error.log`, the `tools` folder (yt-dlp, ffmpeg, Deno) and `update` (self-update downloads).
-If the app folder is read-only (e.g. inside Program Files), all of it goes to `%LocalAppData%\MusicDownloader` instead.
+## Build, test & release (GitHub Actions)
+`.github/workflows/build.yml` runs on Windows:
+- every push to `main`: build + tests
+- a tag `v1.2.3`, or **Actions → Build → Run workflow** (create_release ticked): build + tests + release
+  with `MusicDownloader.exe` and `MusicDownloader-standalone.exe` (a failing test stops the release)
+- a release published on github.com gets the exes attached
 
-## Publishing a new version (self-update)
-1. Raise `<Version>` in `Music Downloader/Music Downloader.vbproj` (e.g. `2.0.1`) and push.
-2. On GitHub open **Actions → Build & Release → Run workflow**.
-   It builds the app, zips it as **`MusicDownloader-win-x64.zip`** and creates release **`v2.0.1`**.
-
-Running copies find the new release (at start-up and every 6 hours), download it and install it when the app is closed
-(or right away if the user chooses "Restart now").
+New version: raise `<Version>` in `Music Downloader/Music Downloader.vbproj` (patch = fix, minor = feature),
+run `dotnet test tests/MusicDownloader.Tests/MusicDownloader.Tests.vbproj`, push, then start the release.
+Installed copies find it within 6 hours (or at their next start) and update themselves.
 
 ## Build
-Open `Music Downloader/Music Downloader.slnx` in Visual Studio 2026 (or run `dotnet build`). See `CHANGES.md` for the change history.
+Open `Music Downloader/Music Downloader.slnx` in Visual Studio 2026 (or run `dotnet build`). Tests: `dotnet test tests/MusicDownloader.Tests/MusicDownloader.Tests.vbproj`. See `CHANGES.md` for the change history.
