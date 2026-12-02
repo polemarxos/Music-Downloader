@@ -1,5 +1,6 @@
 Imports System.Diagnostics
 Imports System.Globalization
+Imports System.IO
 Imports System.Text
 Imports System.Threading
 
@@ -10,8 +11,11 @@ Public Enum PreviewState
 End Enum
 
 ''' <summary>
-''' Listen to a song before downloading it: yt-dlp finds the audio stream (no download),
-''' ffplay (part of ffmpeg) plays it without a window. Seeking restarts ffplay at the new position.
+''' Listen to a song before downloading it.
+''' yt-dlp fetches the audio itself and writes it to its output ("-o -"); that is piped straight into
+''' ffplay (part of ffmpeg), which plays it without a window. yt-dlp has to do the fetching: YouTube
+''' refuses its audio addresses to plain players (403) – they need yt-dlp's headers and chunked requests.
+''' Jumping = start again and let ffplay skip to the position (atrim), as a pipe can't be seeked.
 ''' Events are raised on the thread that created the player (the UI thread).
 ''' </summary>
 Public Class PreviewPlayer
@@ -23,8 +27,8 @@ Public Class PreviewPlayer
     Private ReadOnly _ui As SynchronizationContext
     Private ReadOnly _options As DownloadOptions
     Private ReadOnly _ffplay As String
-    Private ReadOnly _streams As New Dictionary(Of String, (Url As String, Fetched As DateTime))
-    Private _process As Process
+    Private _downloader As Process
+    Private _player As Process
     Private _cts As CancellationTokenSource
     Private ReadOnly _clock As New Stopwatch()
     Private _startAt As Double
@@ -42,11 +46,11 @@ Public Class PreviewPlayer
 
     Public ReadOnly Property IsAvailable As Boolean
         Get
-            Return IO.File.Exists(_ffplay) AndAlso IO.File.Exists(_options?.YtDlpPath)
+            Return File.Exists(_ffplay) AndAlso File.Exists(_options?.YtDlpPath)
         End Get
     End Property
 
-    ''' <summary>Seconds played (approximate: counted from when ffplay started).</summary>
+    ''' <summary>Seconds played (approximate: counted from when the sound started).</summary>
     Public ReadOnly Property Position As Double
         Get
             If State <> PreviewState.Playing Then Return _startAt
@@ -64,14 +68,12 @@ Public Class PreviewPlayer
         _startAt = Math.Max(0, startSeconds)
         SetState(PreviewState.Loading)
         _cts = New CancellationTokenSource()
-        Dim ct = _cts.Token
         Try
-            Dim stream = Await GetStreamUrlAsync(entry.Url, ct)
-            If gen <> _generation OrElse ct.IsCancellationRequested Then Return
-            StartFfplay(stream, _startAt, gen)
+            Await StartPipelineAsync(entry.Url, _startAt, gen, _cts.Token)
         Catch ex As OperationCanceledException
         Catch ex As Exception
             If gen <> _generation Then Return
+            KillProcesses()
             SetState(PreviewState.Idle)
             RaiseEvent PlaybackError(ex.Message)
         End Try
@@ -90,20 +92,21 @@ Public Class PreviewPlayer
     Private Sub StopPlayback(notify As Boolean)
         _generation += 1
         _cts?.Cancel()
-        KillProcess()
+        KillProcesses()
         _clock.Reset()
         If notify AndAlso State <> PreviewState.Idle Then SetState(PreviewState.Idle)
     End Sub
 
-    Private Sub KillProcess()
-        Dim p = _process
-        _process = Nothing
-        If p Is Nothing Then Return
-        Try
-            If Not p.HasExited Then p.Kill(entireProcessTree:=True)
-        Catch
-        End Try
-        p.Dispose()
+    Private Sub KillProcesses()
+        For Each p In {_player, _downloader}
+            If p Is Nothing Then Continue For
+            Try
+                If Not p.HasExited Then p.Kill(entireProcessTree:=True)
+            Catch
+            End Try
+        Next
+        _player = Nothing
+        _downloader = Nothing
     End Sub
 
     Private Sub SetState(s As PreviewState)
@@ -111,106 +114,162 @@ Public Class PreviewPlayer
         RaiseEvent StateChanged(s)
     End Sub
 
-    ' ---- stream address (cached: YouTube's addresses stay valid for hours) ----------------
-    Private Async Function GetStreamUrlAsync(pageUrl As String, ct As CancellationToken) As Task(Of String)
-        Dim cached As (Url As String, Fetched As DateTime) = Nothing
-        If _streams.TryGetValue(pageUrl, cached) AndAlso DateTime.UtcNow - cached.Fetched < TimeSpan.FromHours(2) Then Return cached.Url
-
-        Dim psi As New ProcessStartInfo(_options.YtDlpPath) With {
-            .UseShellExecute = False, .RedirectStandardOutput = True, .RedirectStandardError = True,
-            .CreateNoWindow = True, .StandardOutputEncoding = Encoding.UTF8, .StandardErrorEncoding = Encoding.UTF8}
-        For Each a In BuildResolveArgs(pageUrl)
-            psi.ArgumentList.Add(a)
-        Next
-        ' login + JavaScript runtime, like downloads (inserted before "--" and the link)
-        Dim common As New System.Collections.ObjectModel.Collection(Of String)
-        DownloadService.AddCommonArgs(common, _options)
-        For i = common.Count - 1 To 0 Step -1
-            psi.ArgumentList.Insert(0, common(i))
-        Next
-
-        Using p As New Process With {.StartInfo = psi}
-            p.Start()
-            Dim outTask = p.StandardOutput.ReadToEndAsync()
-            Dim errTask = p.StandardError.ReadToEndAsync()
-            Using reg = ct.Register(Sub()
-                                        Try
-                                            p.Kill(True)
-                                        Catch
-                                        End Try
-                                    End Sub)
-                Await p.WaitForExitAsync(ct)
-            End Using
-            Dim url = (Await outTask).Split({vbLf}, StringSplitOptions.RemoveEmptyEntries).
-                      Select(Function(l) l.Trim()).FirstOrDefault(Function(l) l.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-            If url Is Nothing Then
-                Dim err = (Await errTask).Split({vbLf}, StringSplitOptions.RemoveEmptyEntries).LastOrDefault(Function(l) l.StartsWith("ERROR"))
-                Dim hint = DownloadService.LoginHint(If(err, ""))
-                Throw New InvalidOperationException(If(hint <> "", hint, If(err?.Replace("ERROR: ", ""), "No playable audio found.")))
-            End If
-            _streams(pageUrl) = (url, DateTime.UtcNow)
-            Return url
-        End Using
-    End Function
-
-    ''' <summary>yt-dlp arguments that print the audio stream address of one song (no download).</summary>
-    Public Shared Function BuildResolveArgs(pageUrl As String) As List(Of String)
-        Return New List(Of String) From {
-            "-f", "bestaudio/best", "--get-url", "--no-playlist", "--no-warnings", "--encoding", "utf-8", "--", pageUrl}
-    End Function
-
-    ''' <summary>ffplay arguments: audio only, no window, quit at the end, start at <paramref name="startSeconds"/>.</summary>
-    Public Shared Function BuildPlayArgs(streamUrl As String, startSeconds As Double) As List(Of String)
-        Dim args As New List(Of String) From {"-nodisp", "-autoexit", "-loglevel", "error", "-hide_banner"}
-        If startSeconds > 0.5 Then
-            args.Add("-ss")
-            args.Add(startSeconds.ToString("0.0", CultureInfo.InvariantCulture))
-        End If
-        args.Add("-i")
-        args.Add(streamUrl)
-        Return args
-    End Function
-
-    Private Sub StartFfplay(streamUrl As String, startSeconds As Double, gen As Integer)
-        Dim psi As New ProcessStartInfo(_ffplay) With {
+    ' ---- the pipeline: yt-dlp (fetch) -> pipe -> ffplay (play) -------------------------
+    Private Async Function StartPipelineAsync(pageUrl As String, startSeconds As Double, gen As Integer, ct As CancellationToken) As Task
+        ' 1) yt-dlp writes the audio to its standard output
+        Dim dlInfo As New ProcessStartInfo(_options.YtDlpPath) With {
             .UseShellExecute = False, .CreateNoWindow = True,
-            .RedirectStandardError = True, .StandardErrorEncoding = Encoding.UTF8}
-        For Each a In BuildPlayArgs(streamUrl, startSeconds)
-            psi.ArgumentList.Add(a)
+            .RedirectStandardOutput = True, .RedirectStandardError = True,
+            .StandardErrorEncoding = Encoding.UTF8}
+        dlInfo.Environment("PYTHONIOENCODING") = "utf-8"
+        Dim common As New System.Collections.ObjectModel.Collection(Of String)
+        DownloadService.AddCommonArgs(common, _options) ' login + JavaScript runtime, like downloads
+        For Each a In common
+            dlInfo.ArgumentList.Add(a)
         Next
-        Dim p As New Process With {.StartInfo = psi, .EnableRaisingEvents = True}
-        Dim errors As New StringBuilder()
-        AddHandler p.ErrorDataReceived, Sub(s, e)
-                                            If e.Data IsNot Nothing Then
-                                                SyncLock errors
-                                                    errors.AppendLine(e.Data)
-                                                End SyncLock
-                                            End If
-                                        End Sub
-        AddHandler p.Exited, Sub(s, e)
-                                 ' Finished by itself (end of song or error) – not by Stop / a new song
-                                 _ui.Post(Sub(state)
-                                              If gen <> _generation Then Return
-                                              Dim failedFast = _clock.Elapsed.TotalSeconds < 2
-                                              _clock.Stop()
-                                              _process = Nothing
-                                              SetState(PreviewState.Idle)
-                                              Dim msg As String
-                                              SyncLock errors
-                                                  msg = errors.ToString().Trim()
-                                              End SyncLock
-                                              If failedFast AndAlso msg <> "" Then
-                                                  _streams.Remove(Current?.Url) ' address may be stale
-                                                  RaiseEvent PlaybackError(msg.Split({vbLf}, StringSplitOptions.RemoveEmptyEntries).Last())
-                                              End If
-                                          End Sub, Nothing)
-                             End Sub
-        p.Start()
-        p.BeginErrorReadLine()
-        _process = p
+        For Each a In BuildStreamArgs(pageUrl)
+            dlInfo.ArgumentList.Add(a)
+        Next
+
+        Dim dlErrors As New StringBuilder()
+        Dim dl As New Process With {.StartInfo = dlInfo}
+        AddHandler dl.ErrorDataReceived, Sub(s, e)
+                                             If e.Data IsNot Nothing Then
+                                                 SyncLock dlErrors
+                                                     dlErrors.AppendLine(e.Data)
+                                                 End SyncLock
+                                             End If
+                                         End Sub
+        dl.Start()
+        dl.BeginErrorReadLine()
+        _downloader = dl
+        Dim source = dl.StandardOutput.BaseStream
+
+        ' Wait for the first piece of audio (yt-dlp first has to look the song up)
+        Dim first(65535) As Byte
+        Dim firstCount As Integer
+        Using reg = ct.Register(Sub()
+                                    Try
+                                        dl.Kill(True)
+                                    Catch
+                                    End Try
+                                End Sub)
+            firstCount = Await source.ReadAsync(first, 0, first.Length)
+        End Using
+        ct.ThrowIfCancellationRequested()
+        If firstCount = 0 Then
+            Try
+                Await dl.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5))
+            Catch
+            End Try
+            Dim text As String
+            SyncLock dlErrors
+                text = dlErrors.ToString()
+            End SyncLock
+            Throw New InvalidOperationException(FriendlyError(text, "No playable audio found."))
+        End If
+        If gen <> _generation Then Return
+
+        ' 2) ffplay plays what comes in on its standard input
+        Dim plInfo As New ProcessStartInfo(_ffplay) With {
+            .UseShellExecute = False, .CreateNoWindow = True,
+            .RedirectStandardInput = True, .RedirectStandardError = True,
+            .StandardErrorEncoding = Encoding.UTF8}
+        For Each a In BuildPlayArgs(startSeconds)
+            plInfo.ArgumentList.Add(a)
+        Next
+        Dim plErrors As New StringBuilder()
+        Dim pl As New Process With {.StartInfo = plInfo, .EnableRaisingEvents = True}
+        AddHandler pl.ErrorDataReceived, Sub(s, e)
+                                             If e.Data IsNot Nothing Then
+                                                 SyncLock plErrors
+                                                     plErrors.AppendLine(e.Data)
+                                                 End SyncLock
+                                             End If
+                                         End Sub
+        AddHandler pl.Exited, Sub(s, e) _ui.Post(Sub(state) OnPlayerExited(gen, dlErrors, plErrors), Nothing)
+        pl.Start()
+        pl.BeginErrorReadLine()
+        _player = pl
         _clock.Restart()
         SetState(PreviewState.Playing)
+
+        ' 3) Pump the audio from yt-dlp into ffplay (in the background)
+        Dim target = pl.StandardInput.BaseStream
+        Dim pump = Task.Run(Async Function()
+                                Try
+                                    Await target.WriteAsync(first, 0, firstCount)
+                                    Dim buffer(65535) As Byte
+                                    Do
+                                        Dim n = Await source.ReadAsync(buffer, 0, buffer.Length)
+                                        If n = 0 Then Exit Do
+                                        Await target.WriteAsync(buffer, 0, n)
+                                    Loop
+                                Catch
+                                    ' stopped / ffplay closed – nothing to do
+                                Finally
+                                    Try
+                                        target.Close() ' end of input: ffplay plays the rest and quits (-autoexit)
+                                    Catch
+                                    End Try
+                                End Try
+                            End Function)
+    End Function
+
+    ''' <summary>ffplay ended by itself: end of the song, or an error.</summary>
+    Private Sub OnPlayerExited(gen As Integer, dlErrors As StringBuilder, plErrors As StringBuilder)
+        If gen <> _generation Then Return ' stopped on purpose / another song started
+        Dim quick = _clock.Elapsed.TotalSeconds < 3
+        _clock.Stop()
+        KillProcesses()
+        SetState(PreviewState.Idle)
+        If Not quick Then Return
+        Dim text As String
+        SyncLock dlErrors
+            text = dlErrors.ToString()
+        End SyncLock
+        If Not text.Contains("ERROR") Then
+            SyncLock plErrors
+                text = plErrors.ToString()
+            End SyncLock
+        End If
+        If text.Trim() <> "" Then RaiseEvent PlaybackError(FriendlyError(text, "The song could not be played."))
     End Sub
+
+    ''' <summary>A short, readable message from yt-dlp / ffplay error output.</summary>
+    Public Shared Function FriendlyError(output As String, fallback As String) As String
+        Dim lines = If(output, "").Split({vbCr, vbLf}, StringSplitOptions.RemoveEmptyEntries).Select(Function(l) l.Trim()).ToList()
+        Dim err = lines.LastOrDefault(Function(l) l.StartsWith("ERROR", StringComparison.Ordinal))
+        If err IsNot Nothing Then
+            Dim hint = DownloadService.LoginHint(err)
+            If hint <> "" Then Return hint
+            ' "ERROR: [youtube] abc123: Video unavailable" -> "Video unavailable"
+            Dim m = Text.RegularExpressions.Regex.Match(err, "^ERROR:\s*(?:\[[^\]]+\]\s*[^:\s]+:\s*)?(.*)$")
+            Return If(m.Success AndAlso m.Groups(1).Value <> "", m.Groups(1).Value, err)
+        End If
+        Dim last = lines.LastOrDefault(Function(l) Not l.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+        Return If(last, fallback)
+    End Function
+
+    ''' <summary>yt-dlp arguments that write one song's audio to standard output (nothing saved).</summary>
+    Public Shared Function BuildStreamArgs(pageUrl As String) As List(Of String)
+        Return New List(Of String) From {
+            "-f", "bestaudio[ext=webm]/bestaudio/best", "-o", "-", "--no-playlist", "--no-part",
+            "--quiet", "--no-warnings", "--no-progress", "--encoding", "utf-8", "--", pageUrl}
+    End Function
+
+    ''' <summary>ffplay arguments: read standard input, audio only, no window, quit at the end, skip to <paramref name="startSeconds"/>.</summary>
+    Public Shared Function BuildPlayArgs(startSeconds As Double) As List(Of String)
+        Dim args As New List(Of String) From {"-nodisp", "-autoexit", "-loglevel", "error", "-hide_banner"}
+        If startSeconds > 0.5 Then
+            ' A pipe can't be seeked: decode and drop everything before the position
+            args.Add("-af")
+            args.Add($"atrim=start={startSeconds.ToString("0.0", CultureInfo.InvariantCulture)},asetpts=PTS-STARTPTS")
+        End If
+        args.Add("-i")
+        args.Add("pipe:0")
+        Return args
+    End Function
 
     Public Sub Dispose() Implements IDisposable.Dispose
         StopPlayback(notify:=False)

@@ -1,3 +1,10 @@
+# Music Downloader 2.3.1
+
+- Fixed: listening to songs failed with "Can't play this one: https://…googlevideo.com…".
+  YouTube refuses its audio addresses to plain players, so yt-dlp now fetches the audio itself and
+  pipes it straight into ffplay. Jumping on the progress bar still works.
+- Clearer messages when a song can't be played (e.g. "Video unavailable" instead of a long address).
+
 # Music Downloader 2.3.0
 
 - **Listen before you download**: in Search and in Playlist preview, double-click a song (or select it and
