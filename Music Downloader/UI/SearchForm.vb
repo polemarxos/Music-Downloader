@@ -124,8 +124,13 @@ Public Class SearchForm
 
     Private Sub _prefetchTimer_Tick(sender As Object, e As EventArgs) Handles _prefetchTimer.Tick
         _prefetchTimer.Stop()
-        Dim p = lvResults.SelectedPickItems().FirstOrDefault()
-        If p IsNot Nothing Then pnlPlayer.Prefetch(DirectCast(p.Data, MediaEntry))
+        ' The selected song and the one after it
+        Dim sel = lvResults.SelectedItems.Cast(Of ListViewItem)().FirstOrDefault()
+        If sel Is Nothing Then Return
+        For i = sel.Index To Math.Min(sel.Index + 1, lvResults.Items.Count - 1)
+            Dim p = TryCast(lvResults.Items(i).Tag, PickItem)
+            If p IsNot Nothing Then pnlPlayer.Prefetch(DirectCast(p.Data, MediaEntry))
+        Next
     End Sub
 
     Private Sub SetSearching(value As Boolean)

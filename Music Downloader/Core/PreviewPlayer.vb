@@ -1,4 +1,4 @@
-Imports System.Diagnostics
+﻿Imports System.Diagnostics
 Imports System.Globalization
 Imports System.IO
 Imports System.Text
@@ -58,14 +58,16 @@ Public Class PreviewPlayer
     ''' <summary>Starts looking the song up in the background so that Play starts quickly. Call on the UI thread.</summary>
     Public Sub Prefetch(entry As MediaEntry)
         If entry Is Nothing OrElse String.IsNullOrEmpty(entry.Url) OrElse Not IsAvailable Then Return
-        Dim job = GetInfoAsync(entry.Url)
+        Dim job = GetInfoAsync(entry.Url, background:=True)
         job.ContinueWith(Sub(t)
                              Dim ignored = t.Exception ' a failed look-up is reported when the song is played
                          End Sub, TaskContinuationOptions.OnlyOnFaulted)
     End Sub
 
     ''' <summary>The saved look-up of a song (path of its info JSON): reused, waited for, or started.</summary>
-    Private Function GetInfoAsync(pageUrl As String) As Task(Of String)
+    ''' <param name="background">Look-ups made in advance wait for a free slot (2 at a time); the song the
+    ''' user wants to hear now never waits behind them.</param>
+    Private Function GetInfoAsync(pageUrl As String, Optional background As Boolean = False) As Task(Of String)
         Dim known As (Job As Task(Of String), Made As DateTime) = Nothing
         If _infos.TryGetValue(pageUrl, known) Then
             Dim usable = Not known.Job.IsFaulted AndAlso Not known.Job.IsCanceled AndAlso
@@ -73,7 +75,7 @@ Public Class PreviewPlayer
             If usable Then Return known.Job
             _infos.Remove(pageUrl)
         End If
-        Dim job = LookUpAsync(pageUrl)
+        Dim job = LookUpAsync(pageUrl, background)
         _infos(pageUrl) = (job, DateTime.UtcNow)
         Return job
     End Function
@@ -83,8 +85,8 @@ Public Class PreviewPlayer
     End Sub
 
     ''' <summary>Runs yt-dlp -J for one song and saves the result to a temp file.</summary>
-    Private Async Function LookUpAsync(pageUrl As String) As Task(Of String)
-        Await LookupGate.WaitAsync()
+    Private Async Function LookUpAsync(pageUrl As String, background As Boolean) As Task(Of String)
+        If background Then Await LookupGate.WaitAsync()
         Try
             Dim psi As New ProcessStartInfo(_options.YtDlpPath) With {
                 .UseShellExecute = False, .CreateNoWindow = True,
@@ -102,14 +104,34 @@ Public Class PreviewPlayer
                 If Not json.TrimStart().StartsWith("{") Then
                     Throw New InvalidOperationException(FriendlyError(Await errTask, "No playable audio found."))
                 End If
+                ' A search (Spotify songs) returns a list with one song: keep just the song, so playing it
+                ' doesn't go through the list again
+                json = UnwrapSearchResult(json)
                 Directory.CreateDirectory(InfoFolder)
                 Dim file = Path.Combine(InfoFolder, Guid.NewGuid().ToString("N") & ".json")
                 Await IO.File.WriteAllTextAsync(file, json)
                 Return file
             End Using
         Finally
-            LookupGate.Release()
+            If background Then LookupGate.Release()
         End Try
+    End Function
+
+    ''' <summary>yt-dlp -J of "ytsearch1:…" is a list holding the song; returns the song's own JSON.</summary>
+    Public Shared Function UnwrapSearchResult(json As String) As String
+        Try
+            Using doc = Text.Json.JsonDocument.Parse(json)
+                Dim entries As Text.Json.JsonElement
+                If doc.RootElement.ValueKind = Text.Json.JsonValueKind.Object AndAlso
+                   doc.RootElement.TryGetProperty("entries", entries) AndAlso
+                   entries.ValueKind = Text.Json.JsonValueKind.Array AndAlso entries.GetArrayLength() > 0 AndAlso
+                   entries(0).ValueKind = Text.Json.JsonValueKind.Object Then
+                    Return entries(0).GetRawText()
+                End If
+            End Using
+        Catch
+        End Try
+        Return json
     End Function
 
     Private Shared Sub CleanOldLookups()

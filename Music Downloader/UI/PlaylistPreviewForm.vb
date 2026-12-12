@@ -57,6 +57,10 @@ Public Class PlaylistPreviewForm
     Private Async Sub PlaylistPreviewForm_Shown(sender As Object, e As EventArgs) Handles Me.Shown
         lvItems.FitColumns()
         btnOk.Focus()
+        ' Get the first two songs ready right away, so the first Play starts quickly
+        For Each p In lvItems.PickItems().Take(2)
+            pnlPlayer.Prefetch(DirectCast(p.Data, MediaEntry))
+        Next
         ' Untick the songs that are already in the Save-to folder
         If _options Is Nothing OrElse Not _options.SkipOwned Then Return
         Dim library = Await LibraryIndex.BuildAsync(_options.OutputDirectory)
@@ -106,8 +110,13 @@ Public Class PlaylistPreviewForm
 
     Private Sub _prefetchTimer_Tick(sender As Object, e As EventArgs) Handles _prefetchTimer.Tick
         _prefetchTimer.Stop()
-        Dim p = lvItems.SelectedPickItems().FirstOrDefault()
-        If p IsNot Nothing Then pnlPlayer.Prefetch(DirectCast(p.Data, MediaEntry))
+        ' The selected song and the one after it (people often play the list in order)
+        Dim sel = lvItems.SelectedItems.Cast(Of ListViewItem)().FirstOrDefault()
+        If sel Is Nothing Then Return
+        For i = sel.Index To Math.Min(sel.Index + 1, lvItems.Items.Count - 1)
+            Dim p = TryCast(lvItems.Items(i).Tag, PickItem)
+            If p IsNot Nothing Then pnlPlayer.Prefetch(DirectCast(p.Data, MediaEntry))
+        Next
     End Sub
 
     Private Sub UpdateCount()

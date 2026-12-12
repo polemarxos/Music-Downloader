@@ -180,3 +180,14 @@ Public Class DuplicateTests
         Assert.Equal({"c.flac", "b.m4a", "a.mp3"}, groups(0).Select(Function(f) f.Path).ToArray())
     End Sub
 End Class
+
+Public Class PreviewSearchTests
+    <Fact>
+    Public Sub UnwrapSearchResult_KeepsJustTheSong()
+        Dim list = "{""_type"":""playlist"",""id"":""Linkin Park - Papercut audio"",""entries"":[{""id"":""vjVkXlxsO8Q"",""title"":""Papercut"",""formats"":[]}]}"
+        Assert.Equal("{""id"":""vjVkXlxsO8Q"",""title"":""Papercut"",""formats"":[]}", PreviewPlayer.UnwrapSearchResult(list))
+        Dim song = "{""id"":""abc"",""title"":""Song""}"
+        Assert.Equal(song, PreviewPlayer.UnwrapSearchResult(song))
+        Assert.Equal("not json", PreviewPlayer.UnwrapSearchResult("not json"))
+    End Sub
+End Class

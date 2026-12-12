@@ -1,3 +1,11 @@
+# Music Downloader 2.6.1
+
+- **Songs start faster when you listen before downloading** (especially Spotify songs):
+  - the first two songs of a playlist are prepared as soon as the list opens
+  - selecting a song also prepares the next one, so playing the list in order starts almost at once
+  - the song you press Play on no longer waits behind songs being prepared in the background
+  - a Spotify song found by search is saved as that one song, so playing it starts sooner
+
 # Music Downloader 2.6.0
 
 - **Spotify playlists, albums and songs**: paste a Spotify link – the app reads the song list, finds
