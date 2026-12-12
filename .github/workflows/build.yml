@@ -1,6 +1,7 @@
 name: Build
 
-# - every push to main: build + tests (no release)
+# - every push to main: build + tests; when the <Version> in the .vbproj has no release yet,
+#   the release is created automatically (so a README-only push never releases)
 # - tag v1.2.3, or "Run workflow" with create_release: build + tests + GitHub release
 # - a release published on github.com: the exes are attached to it
 on:
@@ -51,6 +52,37 @@ jobs:
           "version=$v" >> $env:GITHUB_OUTPUT
           Write-Host "Version $v"
 
+      # Push to main with a version that has no release yet -> release it
+      - name: New version?
+        id: new
+        if: github.event_name == 'push' && github.ref_type == 'branch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "v${{ steps.ver.outputs.version }}" --repo "${{ github.repository }}" *> $null
+          $isNew = if ($LASTEXITCODE -eq 0) { 'false' } else { 'true' }
+          $global:LASTEXITCODE = 0
+          "release=$isNew" >> $env:GITHUB_OUTPUT
+          Write-Host "Version ${{ steps.ver.outputs.version }} needs a release: $isNew"
+
+      # Release text: this version's part of CHANGES.md + which file to download
+      - name: Release notes
+        shell: pwsh
+        env:
+          HAND_BODY: ${{ github.event.release.body }}
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $md = Get-Content "Music Downloader/CHANGES.md" -Raw -Encoding utf8
+          $pattern = '(?ms)^#\s+Music Downloader\s+v?' + [regex]::Escape($v) + '[ \t]*\r?$(.*?)(?=^#\s+Music Downloader|\z)'
+          $m = [regex]::Match($md, $pattern)
+          $notes = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "" }
+          $which = '**Which file?** `MusicDownloader-standalone.exe` runs on any Windows 10/11 PC (x64), nothing to install. `MusicDownloader.exe` is smaller but needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). Put the exe in a folder you can write to. Installed copies update themselves.'
+          $body = if ($notes) { "## What's new`n`n$notes`n`n$which" } else { $which }
+          # A release written by hand on github.com keeps its own text
+          if ("${{ github.event_name }}" -eq "release" -and $env:HAND_BODY) { $body = $env:HAND_BODY }
+          Set-Content release-notes.md $body -Encoding utf8
+
       - name: Publish
         shell: pwsh
         run: |
@@ -74,7 +106,7 @@ jobs:
           path: dist/*
 
       - name: Release
-        if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.create_release)
+        if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.create_release) || steps.new.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
@@ -83,5 +115,4 @@ jobs:
           files: |
             dist/*.exe
           overwrite_files: true
-          generate_release_notes: true
-          body: ${{ github.event_name == 'release' && github.event.release.body || '**Which file?** `MusicDownloader-standalone.exe` runs on any Windows 10/11 PC (x64), nothing to install. `MusicDownloader.exe` is smaller but needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). Put the exe in a folder you can write to. Installed copies update themselves.' }}
+          body_path: release-notes.md
