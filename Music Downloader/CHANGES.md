@@ -1,3 +1,7 @@
+# Music Downloader 2.7.2
+
+- Back to the previous app icon.
+
 # Music Downloader 2.7.1
 
 - **New app icon**: headphones with a download arrow – in the window, the taskbar and the tray.
