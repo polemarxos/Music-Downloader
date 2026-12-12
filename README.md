@@ -1,3 +1,5 @@
+<img src="docs/icon.png" alt="" width="96" align="right">
+
 # Music Downloader
 
 [![Build](https://github.com/polemarxos/Music-Downloader/actions/workflows/build.yml/badge.svg)](https://github.com/polemarxos/Music-Downloader/actions/workflows/build.yml)
