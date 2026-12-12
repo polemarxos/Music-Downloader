@@ -32,6 +32,7 @@ Partial Class SettingsForm
         chkMinimizeToTray = New ThemedCheckBox()
         chkCloseToTray = New ThemedCheckBox()
         chkNotifications = New ThemedCheckBox()
+        chkAutoUpdate = New ThemedCheckBox()
         lblFollowed = New Label()
         tlpInterval = New TableLayoutPanel()
         lblInterval = New Label()
@@ -60,16 +61,18 @@ Partial Class SettingsForm
         tlpRoot.Controls.Add(chkMinimizeToTray, 0, 4)
         tlpRoot.Controls.Add(chkCloseToTray, 0, 5)
         tlpRoot.Controls.Add(chkNotifications, 0, 6)
-        tlpRoot.Controls.Add(lblFollowed, 0, 7)
-        tlpRoot.Controls.Add(tlpInterval, 0, 8)
-        tlpRoot.Controls.Add(lblFiles, 0, 9)
-        tlpRoot.Controls.Add(lblDataFolder, 0, 10)
-        tlpRoot.Controls.Add(btnOpenData, 0, 11)
-        tlpRoot.Controls.Add(tlpBottom, 0, 13)
+        tlpRoot.Controls.Add(chkAutoUpdate, 0, 7)
+        tlpRoot.Controls.Add(lblFollowed, 0, 8)
+        tlpRoot.Controls.Add(tlpInterval, 0, 9)
+        tlpRoot.Controls.Add(lblFiles, 0, 10)
+        tlpRoot.Controls.Add(lblDataFolder, 0, 11)
+        tlpRoot.Controls.Add(btnOpenData, 0, 12)
+        tlpRoot.Controls.Add(tlpBottom, 0, 14)
         tlpRoot.Dock = DockStyle.Fill
         tlpRoot.Name = "tlpRoot"
         tlpRoot.Padding = New Padding(16, 12, 16, 12)
-        tlpRoot.RowCount = 14
+        tlpRoot.RowCount = 15
+        tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
@@ -221,6 +224,14 @@ Partial Class SettingsForm
         chkNotifications.TabIndex = 3
         chkNotifications.Text = "Show a Windows notification when downloads finish"
         '
+        ' chkAutoUpdate
+        '
+        chkAutoUpdate.AutoSize = True
+        chkAutoUpdate.Margin = New Padding(0, 3, 0, 3)
+        chkAutoUpdate.Name = "chkAutoUpdate"
+        chkAutoUpdate.TabIndex = 7
+        chkAutoUpdate.Text = "Update the app and its tools automatically (at start-up and every 6 hours)"
+        '
         ' lblFollowed
         '
         lblFollowed.AutoSize = True
@@ -333,7 +344,7 @@ Partial Class SettingsForm
         AcceptButton = btnSave
         AutoScaleDimensions = New SizeF(7F, 15F)
         AutoScaleMode = AutoScaleMode.Font
-        ClientSize = New Size(620, 680)
+        ClientSize = New Size(620, 710)
         Controls.Add(tlpRoot)
         Font = New Font("Segoe UI", 9F)
         FormBorderStyle = FormBorderStyle.FixedDialog
@@ -369,6 +380,7 @@ Partial Class SettingsForm
     Friend WithEvents chkMinimizeToTray As ThemedCheckBox
     Friend WithEvents chkCloseToTray As ThemedCheckBox
     Friend WithEvents chkNotifications As ThemedCheckBox
+    Friend WithEvents chkAutoUpdate As ThemedCheckBox
     Friend WithEvents lblFollowed As Label
     Friend WithEvents tlpInterval As TableLayoutPanel
     Friend WithEvents lblInterval As Label

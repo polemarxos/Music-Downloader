@@ -1,4 +1,4 @@
-Imports System.ComponentModel
+﻿Imports System.ComponentModel
 Imports System.Drawing.Drawing2D
 
 ''' <summary>Shared painting helpers for the themed controls.</summary>
@@ -63,6 +63,60 @@ Public Class ThemedButton
         End Get
     End Property
 
+    ' Tag = "subtle": a toolbar button – no box until the mouse is over it
+    Private ReadOnly Property IsSubtle As Boolean
+        Get
+            Return TryCast(Tag, String) = "subtle"
+        End Get
+    End Property
+
+    Private _glyph As String = ""
+
+    ''' <summary>An icon from Windows' own icon font (Segoe Fluent Icons / Segoe MDL2 Assets), e.g. ChrW(&amp;HE721) for search.
+    ''' Drawn before the text, or alone when there is no text.</summary>
+    <DefaultValue("")>
+    Public Property Glyph As String
+        Get
+            Return _glyph
+        End Get
+        Set(v As String)
+            _glyph = If(v, "")
+            Invalidate()
+        End Set
+    End Property
+
+    Private Shared _iconFamily As String
+    ''' <summary>Windows 11: Segoe Fluent Icons; Windows 10: Segoe MDL2 Assets (same code points).</summary>
+    Friend Shared ReadOnly Property IconFamily As String
+        Get
+            If _iconFamily Is Nothing Then
+                Using fonts As New Drawing.Text.InstalledFontCollection()
+                    Dim names = fonts.Families.Select(Function(f) f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                    _iconFamily = If(names.Contains("Segoe Fluent Icons"), "Segoe Fluent Icons",
+                                  If(names.Contains("Segoe MDL2 Assets"), "Segoe MDL2 Assets", ""))
+                End Using
+            End If
+            Return _iconFamily
+        End Get
+    End Property
+
+    Private _iconFont As Font
+    Private _iconFontFor As Single
+    Private Function IconFont() As Font
+        If IconFamily = "" Then Return Nothing
+        If _iconFont Is Nothing OrElse _iconFontFor <> Font.Size Then
+            _iconFont?.Dispose()
+            _iconFont = New Font(IconFamily, Font.Size + 1.5F, FontStyle.Regular, GraphicsUnit.Point)
+            _iconFontFor = Font.Size
+        End If
+        Return _iconFont
+    End Function
+
+    Protected Overrides Sub Dispose(disposing As Boolean)
+        If disposing Then _iconFont?.Dispose()
+        MyBase.Dispose(disposing)
+    End Sub
+
     Protected Overrides Sub OnMouseEnter(e As EventArgs)
         _hover = True : Invalidate() : MyBase.OnMouseEnter(e)
     End Sub
@@ -98,6 +152,11 @@ Public Class ThemedButton
             back = Blend(ParentBack(Me, p), p.Surface, 0.5)
             border = Blend(ParentBack(Me, p), p.Border, 0.6)
             fore = Blend(back, p.SubText, 0.55)
+        ElseIf IsSubtle Then
+            Dim pb = ParentBack(Me, p)
+            back = If(_pressed, p.Border, If(_hover, p.Hover, pb))
+            border = If(_hover OrElse _pressed, p.Border, pb)
+            fore = p.Text
         ElseIf IsPrimary Then
             back = If(_pressed, Blend(p.Accent, Color.Black, 0.12), If(_hover, p.AccentHover, p.Accent))
             border = back
@@ -111,9 +170,27 @@ Public Class ThemedButton
 
         Dim r As New RectangleF(0.5F, 0.5F, Width - 2, Height - 2)
         FillRounded(g, r, LogicalToDeviceUnits(5), back, border)
-        TextRenderer.DrawText(g, Text, Font, ClientRectangle, fore,
-                              TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or
-                              TextFormatFlags.SingleLine Or TextFormatFlags.EndEllipsis)
+
+        Const flags = TextFormatFlags.VerticalCenter Or TextFormatFlags.SingleLine Or TextFormatFlags.NoPadding
+        Dim icon = If(_glyph <> "", IconFont(), Nothing)
+        If icon Is Nothing Then
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle, fore,
+                                  TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter Or
+                                  TextFormatFlags.SingleLine Or TextFormatFlags.EndEllipsis)
+            Return
+        End If
+        ' Icon + text, centred together
+        Dim iconSize = TextRenderer.MeasureText(g, _glyph, icon, Size.Empty, flags)
+        Dim gap = If(Text <> "", LogicalToDeviceUnits(7), 0)
+        Dim textSize = If(Text <> "", TextRenderer.MeasureText(g, Text, Font, Size.Empty, flags), Size.Empty)
+        Dim total = iconSize.Width + gap + textSize.Width
+        Dim x = Math.Max(LogicalToDeviceUnits(6), (Width - total) \ 2)
+        Dim iconRect As New Rectangle(x, 0, iconSize.Width, Height - 1)
+        TextRenderer.DrawText(g, _glyph, icon, iconRect, fore, flags)
+        If Text <> "" Then
+            Dim textRect As New Rectangle(x + iconSize.Width + gap, 0, Math.Max(0, Width - (x + iconSize.Width + gap) - LogicalToDeviceUnits(4)), Height)
+            TextRenderer.DrawText(g, Text, Font, textRect, fore, flags Or TextFormatFlags.EndEllipsis)
+        End If
     End Sub
 End Class
 

@@ -115,6 +115,15 @@ Public Module Theme
         Next
     End Sub
 
+    Private Function InCard(c As Control) As Boolean
+        Dim parent = c.Parent
+        While parent IsNot Nothing AndAlso Not TypeOf parent Is Form
+            If TryCast(parent.Tag, String) = "card" Then Return True
+            parent = parent.Parent
+        End While
+        Return False
+    End Function
+
     Private Sub ApplyOne(c As Control, p As ThemePalette)
         Dim tag = TryCast(c.Tag, String)
         Select Case True
@@ -198,8 +207,8 @@ Public Module Theme
                 c.BackColor = p.Back
                 c.ForeColor = p.Text
             Case Else
-                ' Panels / layout panels: "card" tag gets the surface colour
-                c.BackColor = If(tag = "card", p.Surface, p.Back)
+                ' Panels / layout panels: "card" tag gets the surface colour – and so does everything inside it
+                c.BackColor = If(tag = "card" OrElse InCard(c), p.Surface, p.Back)
                 c.ForeColor = p.Text
         End Select
     End Sub

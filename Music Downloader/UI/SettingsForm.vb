@@ -16,6 +16,7 @@ Public Class SettingsForm
         chkSquareCover.Checked = settings.SquareCover
         chkSponsorBlock.Checked = settings.SponsorBlock
         chkSkipOwned.Checked = settings.SkipOwned
+        chkAutoUpdate.Checked = settings.AutoUpdateTools
         chkOnlineTags.Checked = settings.OnlineTags
         chkLyrics.Checked = settings.Lyrics
         chkLrcFile.Checked = settings.LrcFile
@@ -66,6 +67,7 @@ Public Class SettingsForm
         _settings.SquareCover = chkSquareCover.Checked
         _settings.SponsorBlock = chkSponsorBlock.Checked
         _settings.SkipOwned = chkSkipOwned.Checked
+        _settings.AutoUpdateTools = chkAutoUpdate.Checked
         _settings.OnlineTags = chkOnlineTags.Checked
         _settings.Lyrics = chkLyrics.Checked
         _settings.LrcFile = chkLrcFile.Checked

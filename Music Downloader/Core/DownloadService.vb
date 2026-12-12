@@ -351,6 +351,11 @@ Public Class DownloadService
             AddHandler p.OutputDataReceived, Sub(s, e) If e.Data IsNot Nothing Then HandleLine(j, e.Data, o, ct)
             AddHandler p.ErrorDataReceived, Sub(s, e) If e.Data IsNot Nothing Then HandleLine(j, e.Data, o, ct)
 
+            ' Wait for yt-dlp itself to end – not for its output pipes: a helper it started (ffmpeg, Deno)
+            ' can keep them open after yt-dlp has finished, and then the batch never ended.
+            Dim exited As New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+            p.EnableRaisingEvents = True
+            AddHandler p.Exited, Sub(s, e) exited.TrySetResult(True)
             Try
                 p.Start()
             Catch ex As Exception
@@ -361,8 +366,9 @@ Public Class DownloadService
             p.BeginErrorReadLine()
 
             Try
-                Await p.WaitForExitAsync(ct)
-                p.WaitForExit() ' make sure all redirected output was handled
+                Await exited.Task.WaitAsync(ct)
+                ' Let the last lines arrive, but don't hang on a helper that still holds the pipes
+                Await Task.WhenAny(p.WaitForExitAsync(), Task.Delay(3000))
                 exitCode = p.ExitCode
             Catch ex As OperationCanceledException
                 ' Kill yt-dlp *and* the ffmpeg/deno processes it started

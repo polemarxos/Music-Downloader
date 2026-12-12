@@ -68,7 +68,6 @@ Public Class Form1
         chkAddMetadata.Checked = _settings.AddMetadata
         chkPlaylistFolder.Checked = _settings.PlaylistSubfolder
         chkSkipDownloaded.Checked = _settings.SkipAlreadyDownloaded
-        chkAutoUpdate.Checked = _settings.AutoUpdateTools
         chkTrimSilence.Checked = _settings.TrimSilence
         chkSplitChapters.Checked = _settings.SplitChapters
         chkPreviewPlaylists.Checked = _settings.PreviewPlaylists
@@ -766,18 +765,6 @@ Public Class Form1
         End Try
     End Sub
 
-    Private Sub btnImport_Click(sender As Object, e As EventArgs) Handles btnImport.Click
-        Using ofd As New OpenFileDialog With {.Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*", .Title = "Import links"}
-            If ofd.ShowDialog(Me) = DialogResult.OK Then
-                Try
-                    AppendLinks(File.ReadAllText(ofd.FileName))
-                Catch ex As Exception
-                    MessageBox.Show(Me, ex.Message, "Import", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                End Try
-            End If
-        End Using
-    End Sub
-
     Private Sub btnClearUrls_Click(sender As Object, e As EventArgs) Handles btnClearUrls.Click
         txtUrls.Clear()
         txtUrls.Focus()
@@ -899,15 +886,12 @@ Public Class Form1
         tipMain.SetToolTip(lblCookies, txt)
     End Sub
 
-    Private Sub chkAutoUpdate_CheckedChanged(sender As Object, e As EventArgs) Handles chkAutoUpdate.CheckedChanged
-        If _settings IsNot Nothing Then _settings.AutoUpdateTools = chkAutoUpdate.Checked
-    End Sub
-
     Private Sub UpdateButtons()
         Dim running = _service IsNot Nothing AndAlso _service.IsRunning
         Dim idle = Not running AndAlso Not _toolsBusy
         btnDownload.Enabled = Not _toolsBusy AndAlso Not _runningFollowedCheck
-        btnDownload.Text = If(_toolsBusy, "Preparing tools…", If(running, "＋  Add to queue", "⬇  Download"))
+        btnDownload.Text = If(_toolsBusy, "Preparing tools…", If(running, "Add to queue", "Download"))
+        btnDownload.Glyph = If(_toolsBusy, ChrW(&HE895), If(running, ChrW(&HE710), ChrW(&HE896)))
         tipMain.SetToolTip(btnDownload, If(running, "Add these links to the downloads that are running now", "Start downloading (Ctrl+Enter)"))
         btnCancel.Enabled = running
         btnClearList.Enabled = Not running AndAlso lvQueue.Items.Count > 0
@@ -975,7 +959,7 @@ Public Class Form1
 
     Private Sub SetLogVisible(visible As Boolean)
         rtbLog.Visible = visible
-        tlpRoot.RowStyles(9).Height = If(visible, Font.Height * 11, 0)
+        tlpRoot.RowStyles(7).Height = If(visible, Font.Height * 11, 0)
         lnkToggleLog.Text = If(visible, "Hide log ▴", "Show log ▾")
         If _settings IsNot Nothing Then _settings.ShowLog = visible
     End Sub
@@ -1027,7 +1011,6 @@ Public Class Form1
         _settings.AddMetadata = chkAddMetadata.Checked
         _settings.PlaylistSubfolder = chkPlaylistFolder.Checked
         _settings.SkipAlreadyDownloaded = chkSkipDownloaded.Checked
-        _settings.AutoUpdateTools = chkAutoUpdate.Checked
         _settings.TrimSilence = chkTrimSilence.Checked
         _settings.SplitChapters = chkSplitChapters.Checked
         _settings.PreviewPlaylists = chkPreviewPlaylists.Checked

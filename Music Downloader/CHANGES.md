@@ -1,3 +1,13 @@
+# Music Downloader 2.7.0
+
+- **Cleaner look** (same colours): icons on the buttons, the top buttons look like a toolbar, and the
+  download options are grouped in one panel.
+- **Auto-update** moved to Settings ("Update the app and its tools automatically"). "Check for updates"
+  stays on the main window.
+- Removed the **Import .txt** button – you can still drag a .txt file onto the links box.
+- Fixed: when a download failed, the batch sometimes never finished, so **Retry failed** stayed greyed
+  out until you pressed Cancel.
+
 # Music Downloader 2.6.2
 
 - **Check for updates**: when a new Music Downloader version is found, you now only see the

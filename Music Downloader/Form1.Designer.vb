@@ -20,6 +20,7 @@ Partial Class Form1
         components = New ComponentModel.Container()
         Dim resources As System.ComponentModel.ComponentResourceManager = New System.ComponentModel.ComponentResourceManager(GetType(Form1))
         tlpRoot = New TableLayoutPanel()
+        tlpCard = New TableLayoutPanel()
         tlpHeader = New TableLayoutPanel()
         lblTitle = New Label()
         lblSubtitle = New Label()
@@ -27,7 +28,6 @@ Partial Class Form1
         txtUrls = New TextBox()
         flowLinkButtons = New FlowLayoutPanel()
         btnPaste = New ThemedButton()
-        btnImport = New ThemedButton()
         btnClearUrls = New ThemedButton()
         tlpOptions = New TableLayoutPanel()
         lblFormat = New Label()
@@ -43,7 +43,6 @@ Partial Class Form1
         chkAddMetadata = New ThemedCheckBox()
         chkPlaylistFolder = New ThemedCheckBox()
         chkSkipDownloaded = New ThemedCheckBox()
-        chkAutoUpdate = New ThemedCheckBox()
         lblCookies = New Label()
         cboCookies = New ThemedComboBox()
         tlpFolder = New TableLayoutPanel()
@@ -102,6 +101,7 @@ Partial Class Form1
         flowNav.SuspendLayout()
         cmsTray.SuspendLayout()
         tlpRoot.SuspendLayout()
+        tlpCard.SuspendLayout()
         tlpHeader.SuspendLayout()
         tlpLinks.SuspendLayout()
         flowLinkButtons.SuspendLayout()
@@ -121,23 +121,19 @@ Partial Class Form1
         tlpRoot.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100F))
         tlpRoot.Controls.Add(tlpHeader, 0, 0)
         tlpRoot.Controls.Add(tlpLinks, 0, 1)
-        tlpRoot.Controls.Add(tlpOptions, 0, 2)
-        tlpRoot.Controls.Add(flowChecks, 0, 3)
-        tlpRoot.Controls.Add(tlpFolder, 0, 4)
-        tlpRoot.Controls.Add(tlpActions, 0, 5)
-        tlpRoot.Controls.Add(pnlQueue, 0, 6)
-        tlpRoot.Controls.Add(tlpOverall, 0, 7)
-        tlpRoot.Controls.Add(prgOverall, 0, 8)
-        tlpRoot.Controls.Add(rtbLog, 0, 9)
+        tlpRoot.Controls.Add(tlpCard, 0, 2)
+        tlpRoot.Controls.Add(tlpActions, 0, 3)
+        tlpRoot.Controls.Add(pnlQueue, 0, 4)
+        tlpRoot.Controls.Add(tlpOverall, 0, 5)
+        tlpRoot.Controls.Add(prgOverall, 0, 6)
+        tlpRoot.Controls.Add(rtbLog, 0, 7)
         tlpRoot.Dock = DockStyle.Fill
         tlpRoot.Location = New Point(0, 0)
         tlpRoot.Name = "tlpRoot"
         tlpRoot.Padding = New Padding(14, 10, 14, 8)
-        tlpRoot.RowCount = 10
+        tlpRoot.RowCount = 8
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        tlpRoot.RowStyles.Add(New RowStyle(SizeType.Absolute, 112F))
-        tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
-        tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        tlpRoot.RowStyles.Add(New RowStyle(SizeType.Absolute, 104F))
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.AutoSize))
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.Percent, 100F))
@@ -146,6 +142,25 @@ Partial Class Form1
         tlpRoot.RowStyles.Add(New RowStyle(SizeType.Absolute, 0F))
         tlpRoot.Size = New Size(904, 666)
         tlpRoot.TabIndex = 0
+        '
+        ' tlpCard
+        '
+        tlpCard.AutoSize = True
+        tlpCard.ColumnCount = 1
+        tlpCard.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100F))
+        tlpCard.Controls.Add(tlpOptions, 0, 0)
+        tlpCard.Controls.Add(flowChecks, 0, 1)
+        tlpCard.Controls.Add(tlpFolder, 0, 2)
+        tlpCard.Dock = DockStyle.Fill
+        tlpCard.Margin = New Padding(0, 0, 0, 10)
+        tlpCard.Name = "tlpCard"
+        tlpCard.Padding = New Padding(10, 10, 10, 8)
+        tlpCard.RowCount = 3
+        tlpCard.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        tlpCard.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        tlpCard.RowStyles.Add(New RowStyle(SizeType.AutoSize))
+        tlpCard.TabIndex = 2
+        tlpCard.Tag = "card"
         '
         ' tlpHeader
         '
@@ -181,36 +196,44 @@ Partial Class Form1
         ' 
         ' btnSearch
         ' 
-        btnSearch.Margin = New Padding(0, 0, 6, 0)
+        btnSearch.Margin = New Padding(0, 0, 2, 0)
+        btnSearch.Glyph = ChrW(&HE721)
         btnSearch.Name = "btnSearch"
-        btnSearch.Size = New Size(96, 32)
+        btnSearch.Tag = "subtle"
+        btnSearch.Size = New Size(96, 34)
         btnSearch.TabIndex = 0
-        btnSearch.Text = "Search…"
+        btnSearch.Text = "Search"
         tipMain.SetToolTip(btnSearch, "Search YouTube and pick songs (Ctrl+F)")
         ' 
         ' btnHistory
         ' 
-        btnHistory.Margin = New Padding(0, 0, 6, 0)
+        btnHistory.Margin = New Padding(0, 0, 2, 0)
+        btnHistory.Glyph = ChrW(&HE81C)
         btnHistory.Name = "btnHistory"
-        btnHistory.Size = New Size(90, 32)
+        btnHistory.Tag = "subtle"
+        btnHistory.Size = New Size(96, 34)
         btnHistory.TabIndex = 1
         btnHistory.Text = "History"
         tipMain.SetToolTip(btnHistory, "Everything you downloaded (Ctrl+H)")
         ' 
         ' btnFollowed
         ' 
-        btnFollowed.Margin = New Padding(0, 0, 6, 0)
+        btnFollowed.Margin = New Padding(0, 0, 2, 0)
+        btnFollowed.Glyph = ChrW(&HE895)
         btnFollowed.Name = "btnFollowed"
-        btnFollowed.Size = New Size(96, 32)
+        btnFollowed.Tag = "subtle"
+        btnFollowed.Size = New Size(106, 34)
         btnFollowed.TabIndex = 2
         btnFollowed.Text = "Followed"
         tipMain.SetToolTip(btnFollowed, "Playlists and channels that download new songs automatically")
         '
         ' btnDuplicates
         '
-        btnDuplicates.Margin = New Padding(0, 0, 6, 0)
+        btnDuplicates.Margin = New Padding(0, 0, 2, 0)
+        btnDuplicates.Glyph = ChrW(&HE8C8)
         btnDuplicates.Name = "btnDuplicates"
-        btnDuplicates.Size = New Size(104, 32)
+        btnDuplicates.Tag = "subtle"
+        btnDuplicates.Size = New Size(118, 34)
         btnDuplicates.TabIndex = 3
         btnDuplicates.Text = "Duplicates"
         tipMain.SetToolTip(btnDuplicates, "Find songs you have more than once in the Save-to folder")
@@ -218,8 +241,10 @@ Partial Class Form1
         ' btnSettings
         ' 
         btnSettings.Margin = New Padding(0)
+        btnSettings.Glyph = ChrW(&HE713)
         btnSettings.Name = "btnSettings"
-        btnSettings.Size = New Size(90, 32)
+        btnSettings.Tag = "subtle"
+        btnSettings.Size = New Size(100, 34)
         btnSettings.TabIndex = 4
         btnSettings.Text = "Settings"
         ' 
@@ -265,7 +290,7 @@ Partial Class Form1
         txtUrls.Margin = New Padding(0, 0, 8, 0)
         txtUrls.Multiline = True
         txtUrls.Name = "txtUrls"
-        txtUrls.PlaceholderText = "https://www.youtube.com/watch?v=…" & vbCrLf & "https://www.youtube.com/playlist?list=…" & vbCrLf & "Artist - Song name"
+        txtUrls.PlaceholderText = "Paste links from YouTube, YouTube Music, SoundCloud or Spotify – or type song names, one per line"
         txtUrls.ScrollBars = ScrollBars.Vertical
         txtUrls.TabIndex = 0
         txtUrls.WordWrap = False
@@ -274,7 +299,6 @@ Partial Class Form1
         '
         flowLinkButtons.AutoSize = True
         flowLinkButtons.Controls.Add(btnPaste)
-        flowLinkButtons.Controls.Add(btnImport)
         flowLinkButtons.Controls.Add(btnClearUrls)
         flowLinkButtons.Dock = DockStyle.Fill
         flowLinkButtons.FlowDirection = FlowDirection.TopDown
@@ -285,29 +309,23 @@ Partial Class Form1
         '
         ' btnPaste
         '
+        btnPaste.Glyph = ChrW(&HE77F)
         btnPaste.Margin = New Padding(0, 0, 0, 6)
         btnPaste.Name = "btnPaste"
-        btnPaste.Size = New Size(110, 30)
+        btnPaste.Size = New Size(110, 32)
         btnPaste.TabIndex = 0
         btnPaste.Text = "Paste"
         tipMain.SetToolTip(btnPaste, "Paste links from the clipboard")
         '
-        ' btnImport
-        '
-        btnImport.Margin = New Padding(0, 0, 0, 6)
-        btnImport.Name = "btnImport"
-        btnImport.Size = New Size(110, 30)
-        btnImport.TabIndex = 1
-        btnImport.Text = "Import .txt…"
-        tipMain.SetToolTip(btnImport, "Load links from a text file")
-        '
         ' btnClearUrls
         '
+        btnClearUrls.Glyph = ChrW(&HE894)
         btnClearUrls.Margin = New Padding(0)
         btnClearUrls.Name = "btnClearUrls"
-        btnClearUrls.Size = New Size(110, 30)
-        btnClearUrls.TabIndex = 2
+        btnClearUrls.Size = New Size(110, 32)
+        btnClearUrls.TabIndex = 1
         btnClearUrls.Text = "Clear"
+        tipMain.SetToolTip(btnClearUrls, "Empty the box")
         '
         ' tlpOptions
         '
@@ -354,7 +372,7 @@ Partial Class Form1
         '
         cboFormat.Anchor = AnchorStyles.Left
         cboFormat.DropDownStyle = ComboBoxStyle.DropDownList
-        cboFormat.Margin = New Padding(0, 3, 16, 3)
+        cboFormat.Margin = New Padding(0, 3, 12, 3)
         cboFormat.Name = "cboFormat"
         cboFormat.Size = New Size(84, 26)
         cboFormat.TabIndex = 1
@@ -373,9 +391,9 @@ Partial Class Form1
         '
         cboQuality.Anchor = AnchorStyles.Left
         cboQuality.DropDownStyle = ComboBoxStyle.DropDownList
-        cboQuality.Margin = New Padding(0, 3, 16, 3)
+        cboQuality.Margin = New Padding(0, 3, 12, 3)
         cboQuality.Name = "cboQuality"
-        cboQuality.Size = New Size(130, 26)
+        cboQuality.Size = New Size(120, 26)
         cboQuality.TabIndex = 3
         '
         ' lblTemplate
@@ -391,9 +409,9 @@ Partial Class Form1
         '
         cboTemplate.Anchor = AnchorStyles.Left
         cboTemplate.DropDownStyle = ComboBoxStyle.DropDownList
-        cboTemplate.Margin = New Padding(0, 3, 16, 3)
+        cboTemplate.Margin = New Padding(0, 3, 12, 3)
         cboTemplate.Name = "cboTemplate"
-        cboTemplate.Size = New Size(130, 26)
+        cboTemplate.Size = New Size(120, 26)
         cboTemplate.TabIndex = 5
         '
         ' lblParallel
@@ -409,7 +427,7 @@ Partial Class Form1
         ' 
         cboParallel.Anchor = AnchorStyles.Left
         cboParallel.Items.AddRange(New Object() {"1", "2", "3", "4"})
-        cboParallel.Margin = New Padding(0, 3, 16, 3)
+        cboParallel.Margin = New Padding(0, 3, 12, 3)
         cboParallel.Name = "cboParallel"
         cboParallel.Size = New Size(52, 26)
         cboParallel.TabIndex = 7
@@ -492,16 +510,6 @@ Partial Class Form1
         chkSkipDownloaded.Text = "Skip downloaded"
         tipMain.SetToolTip(chkSkipDownloaded, "Remembers every downloaded song so it is not downloaded twice")
         '
-        ' chkAutoUpdate
-        '
-        chkAutoUpdate.Anchor = AnchorStyles.Right
-        chkAutoUpdate.AutoSize = True
-        chkAutoUpdate.Margin = New Padding(0, 0, 12, 0)
-        chkAutoUpdate.Name = "chkAutoUpdate"
-        chkAutoUpdate.TabIndex = 4
-        chkAutoUpdate.Text = "Auto-update"
-        tipMain.SetToolTip(chkAutoUpdate, "At start-up and every 6 hours: update yt-dlp, ffmpeg and Deno, and download new Music Downloader versions (installed when you close the app)")
-        '
         ' lblCookies
         ' 
         lblCookies.Anchor = AnchorStyles.Left
@@ -560,6 +568,7 @@ Partial Class Form1
         ' btnBrowse
         '
         btnBrowse.Margin = New Padding(0, 0, 6, 0)
+        btnBrowse.Glyph = ChrW(&HE8B7)
         btnBrowse.Name = "btnBrowse"
         btnBrowse.Size = New Size(100, 30)
         btnBrowse.TabIndex = 2
@@ -568,6 +577,7 @@ Partial Class Form1
         ' btnOpenFolder
         '
         btnOpenFolder.Margin = New Padding(0)
+        btnOpenFolder.Glyph = ChrW(&HE838)
         btnOpenFolder.Name = "btnOpenFolder"
         btnOpenFolder.Size = New Size(110, 30)
         btnOpenFolder.TabIndex = 3
@@ -588,7 +598,6 @@ Partial Class Form1
         tlpActions.Controls.Add(btnCancel, 1, 0)
         tlpActions.Controls.Add(btnRetryFailed, 2, 0)
         tlpActions.Controls.Add(btnClearList, 3, 0)
-        tlpActions.Controls.Add(chkAutoUpdate, 5, 0)
         tlpActions.Controls.Add(btnUpdateTools, 6, 0)
         tlpActions.Dock = DockStyle.Fill
         tlpActions.Margin = New Padding(0, 0, 0, 8)
@@ -601,19 +610,21 @@ Partial Class Form1
         '
         btnDownload.Font = New Font("Segoe UI Semibold", 9.75F, FontStyle.Bold)
         btnDownload.Margin = New Padding(0, 0, 8, 0)
+        btnDownload.Glyph = ChrW(&HE896)
         btnDownload.Name = "btnDownload"
-        btnDownload.Size = New Size(150, 36)
+        btnDownload.Size = New Size(170, 36)
         btnDownload.TabIndex = 0
         btnDownload.Tag = "primary"
-        btnDownload.Text = "⬇  Download"
+        btnDownload.Text = "Download"
         tipMain.SetToolTip(btnDownload, "Start downloading (Ctrl+Enter)")
         '
         ' btnCancel
         '
         btnCancel.Enabled = False
         btnCancel.Margin = New Padding(0, 0, 8, 0)
+        btnCancel.Glyph = ChrW(&HE711)
         btnCancel.Name = "btnCancel"
-        btnCancel.Size = New Size(100, 36)
+        btnCancel.Size = New Size(110, 36)
         btnCancel.TabIndex = 1
         btnCancel.Text = "Cancel"
         '
@@ -621,24 +632,27 @@ Partial Class Form1
         '
         btnRetryFailed.Enabled = False
         btnRetryFailed.Margin = New Padding(0, 0, 8, 0)
+        btnRetryFailed.Glyph = ChrW(&HE72C)
         btnRetryFailed.Name = "btnRetryFailed"
-        btnRetryFailed.Size = New Size(120, 36)
+        btnRetryFailed.Size = New Size(130, 36)
         btnRetryFailed.TabIndex = 2
         btnRetryFailed.Text = "Retry failed"
         '
         ' btnClearList
         '
         btnClearList.Margin = New Padding(0)
+        btnClearList.Glyph = ChrW(&HE74D)
         btnClearList.Name = "btnClearList"
-        btnClearList.Size = New Size(100, 36)
+        btnClearList.Size = New Size(116, 36)
         btnClearList.TabIndex = 3
         btnClearList.Text = "Clear list"
         '
         ' btnUpdateTools
         '
         btnUpdateTools.Margin = New Padding(0)
+        btnUpdateTools.Glyph = ChrW(&HE895)
         btnUpdateTools.Name = "btnUpdateTools"
-        btnUpdateTools.Size = New Size(150, 36)
+        btnUpdateTools.Size = New Size(176, 36)
         btnUpdateTools.TabIndex = 4
         btnUpdateTools.Text = "Check for updates"
         tipMain.SetToolTip(btnUpdateTools, "Check and install new versions of Music Downloader, yt-dlp, ffmpeg and Deno")
@@ -864,10 +878,12 @@ Partial Class Form1
         Font = New Font("Segoe UI", 9F)
         Icon = CType(resources.GetObject("$this.Icon"), Icon)
         KeyPreview = True
-        MinimumSize = New Size(900, 600)
+        MinimumSize = New Size(920, 620)
         Name = "Form1"
         StartPosition = FormStartPosition.CenterScreen
         Text = "Music Downloader"
+        tlpCard.ResumeLayout(False)
+        tlpCard.PerformLayout()
         tlpRoot.ResumeLayout(False)
         tlpRoot.PerformLayout()
         flowNav.ResumeLayout(False)
@@ -895,6 +911,7 @@ Partial Class Form1
     End Sub
 
     Friend WithEvents tlpRoot As TableLayoutPanel
+    Friend WithEvents tlpCard As TableLayoutPanel
     Friend WithEvents tlpHeader As TableLayoutPanel
     Friend WithEvents flowNav As FlowLayoutPanel
     Friend WithEvents btnSearch As ThemedButton
@@ -918,7 +935,6 @@ Partial Class Form1
     Friend WithEvents txtUrls As TextBox
     Friend WithEvents flowLinkButtons As FlowLayoutPanel
     Friend WithEvents btnPaste As ThemedButton
-    Friend WithEvents btnImport As ThemedButton
     Friend WithEvents btnClearUrls As ThemedButton
     Friend WithEvents tlpOptions As TableLayoutPanel
     Friend WithEvents lblFormat As Label
@@ -934,7 +950,6 @@ Partial Class Form1
     Friend WithEvents chkAddMetadata As ThemedCheckBox
     Friend WithEvents chkPlaylistFolder As ThemedCheckBox
     Friend WithEvents chkSkipDownloaded As ThemedCheckBox
-    Friend WithEvents chkAutoUpdate As ThemedCheckBox
     Friend WithEvents lblCookies As Label
     Friend WithEvents cboCookies As ThemedComboBox
     Friend WithEvents tlpFolder As TableLayoutPanel
