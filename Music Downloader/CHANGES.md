@@ -1,3 +1,21 @@
+# Music Downloader 2.6.0
+
+- **Spotify playlists, albums and songs**: paste a Spotify link – the app reads the song list, finds
+  each song on YouTube and names and tags it with Spotify's artist and title. Playlists go into a folder
+  with the playlist's name. (Spotify shows the first 100 songs of a playlist.)
+- **Lyrics**: songs get their lyrics from LRCLIB, time-synced when available, so phones and players
+  can show them as the song plays. Optionally also as a `.lrc` file next to the song (Settings).
+- **Album info and sharp covers**: album, year, track number and genre from iTunes (or MusicBrainz),
+  plus the real album cover in high quality instead of the video's thumbnail. The year is now the year
+  the song came out, not the day the video was uploaded.
+- **Tag editor**: new **Find album info & lyrics online** button and a lyrics box.
+- **Duplicates**: new button that finds songs you have more than once in your music folder (e.g. an
+  mp3 and an m4a) and moves the extra copies to the Recycle Bin – the best copy is kept.
+- **Light theme**: Settings → Theme: like Windows, Light or Dark.
+- **What's new**: after the app updates itself it shows what changed, and the "update ready" message
+  lists what's new before you restart. Also in Settings → What's new.
+- Fixed: a song typed by name went into a folder named after the search when "Playlist folders" was on.
+
 # Music Downloader 2.5.1
 
 - **Deleted songs can be downloaded again**: "Skip songs downloaded before" no longer skips a song

@@ -87,6 +87,7 @@ Partial Class Form1
         btnSearch = New ThemedButton()
         btnHistory = New ThemedButton()
         btnFollowed = New ThemedButton()
+        btnDuplicates = New ThemedButton()
         btnSettings = New ThemedButton()
         chkTrimSilence = New ThemedCheckBox()
         chkSplitChapters = New ThemedCheckBox()
@@ -171,6 +172,7 @@ Partial Class Form1
         flowNav.Controls.Add(btnSearch)
         flowNav.Controls.Add(btnHistory)
         flowNav.Controls.Add(btnFollowed)
+        flowNav.Controls.Add(btnDuplicates)
         flowNav.Controls.Add(btnSettings)
         flowNav.Margin = New Padding(12, 0, 0, 0)
         flowNav.Name = "flowNav"
@@ -203,13 +205,22 @@ Partial Class Form1
         btnFollowed.TabIndex = 2
         btnFollowed.Text = "Followed"
         tipMain.SetToolTip(btnFollowed, "Playlists and channels that download new songs automatically")
+        '
+        ' btnDuplicates
+        '
+        btnDuplicates.Margin = New Padding(0, 0, 6, 0)
+        btnDuplicates.Name = "btnDuplicates"
+        btnDuplicates.Size = New Size(104, 32)
+        btnDuplicates.TabIndex = 3
+        btnDuplicates.Text = "Duplicates"
+        tipMain.SetToolTip(btnDuplicates, "Find songs you have more than once in the Save-to folder")
         ' 
         ' btnSettings
         ' 
         btnSettings.Margin = New Padding(0)
         btnSettings.Name = "btnSettings"
         btnSettings.Size = New Size(90, 32)
-        btnSettings.TabIndex = 3
+        btnSettings.TabIndex = 4
         btnSettings.Text = "Settings"
         ' 
         ' lblTitle
@@ -889,6 +900,7 @@ Partial Class Form1
     Friend WithEvents btnSearch As ThemedButton
     Friend WithEvents btnHistory As ThemedButton
     Friend WithEvents btnFollowed As ThemedButton
+    Friend WithEvents btnDuplicates As ThemedButton
     Friend WithEvents btnSettings As ThemedButton
     Friend WithEvents chkTrimSilence As ThemedCheckBox
     Friend WithEvents chkSplitChapters As ThemedCheckBox

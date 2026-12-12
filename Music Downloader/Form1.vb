@@ -29,6 +29,7 @@ Public Class Form1
     Private _reallyExit As Boolean
     Private _trayHintShown As Boolean
     Private _runningFollowedCheck As Boolean
+    Private _settingsExisted As Boolean
 
     Private Shared ReadOnly CookieSources As String() = {"None", "Firefox", "Chrome", "Edge", "Brave", "Opera", "Vivaldi", "cookies.txt file…"}
     Private Const CookiesFileChoice As String = "cookies.txt file…"
@@ -41,7 +42,9 @@ Public Class Form1
     ' =====================================================================
     Private Async Sub Form1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         _service = New DownloadService()
+        _settingsExisted = File.Exists(AppSettings.SettingsFile)
         _settings = AppSettings.Load()
+        Theme.Mode = _settings.Theme
         _history = New HistoryStore()
         _followed = New FollowedStore()
         AppUpdater.CleanUp()
@@ -102,6 +105,25 @@ Public Class Form1
         lvQueue.FitColumns()
         txtUrls.Focus()
         txtUrls.SelectionStart = txtUrls.TextLength
+        BeginInvoke(Sub() ShowWhatsNewIfUpdated())
+    End Sub
+
+    ''' <summary>Once after the app updated itself: what changed since the version that ran before.</summary>
+    Private Sub ShowWhatsNewIfUpdated()
+        Dim last = _settings.LastRunVersion
+        Dim show = Changelog.ShouldShowAfterUpdate(last, AppUpdater.CurrentVersion, _settingsExisted)
+        _settings.LastRunVersion = AppUpdater.CurrentVersion
+        _settings.Save()
+        If Not show Then Return
+        ' Older versions didn't remember the last version: show just this one
+        Dim from = If(last <> "", last, "")
+        Dim md = Changelog.Embedded()
+        Dim sections = Changelog.Between(md, from, AppUpdater.CurrentVersion)
+        If last = "" Then sections = sections.Take(1).ToList()
+        If sections.Count = 0 Then Return
+        Using dlg As New WhatsNewForm($"Updated to {AppUpdater.CurrentVersion}", "Here's what's new:", sections)
+            dlg.ShowDialog(Me)
+        End Using
     End Sub
 
     Private Sub Form1_FormClosing(sender As Object, e As FormClosingEventArgs) Handles Me.FormClosing
@@ -258,10 +280,20 @@ Public Class Form1
         Log($"Music Downloader {version} is ready and will be installed when you close the app.", LogKind.Success)
         SetStatus($"Update {version} ready – it installs when you close the app.")
         If _service.IsRunning Then Return ' don't interrupt downloads; installs on exit
-        Dim r = MessageBox.Show(Me, $"Music Downloader {version} has been downloaded." & vbCrLf & vbCrLf &
-                                "Restart now to finish updating?" & vbCrLf & "(No = it installs when you close the app)",
-                                "Update ready", MessageBoxButtons.YesNo, MessageBoxIcon.Information)
-        If r = DialogResult.Yes Then
+        Dim restartNow As Boolean
+        Dim sections = Changelog.Between(Await Changelog.DownloadAsync(tag, CancellationToken.None), AppUpdater.CurrentVersion, version)
+        If sections.Count > 0 Then
+            Using dlg As New WhatsNewForm($"Music Downloader {version} is ready",
+                                          "Restart now to finish updating – or it installs when you close the app. What's new:",
+                                          sections, okText:="Restart now", secondaryText:="Later")
+                restartNow = dlg.ShowDialog(Me) = DialogResult.OK
+            End Using
+        Else
+            restartNow = MessageBox.Show(Me, $"Music Downloader {version} has been downloaded." & vbCrLf & vbCrLf &
+                                         "Restart now to finish updating?" & vbCrLf & "(No = it installs when you close the app)",
+                                         "Update ready", MessageBoxButtons.YesNo, MessageBoxIcon.Information) = DialogResult.Yes
+        End If
+        If restartNow Then
             _restartAfterUpdate = True
             BeginInvoke(Sub() Close())
         End If
@@ -344,7 +376,8 @@ Public Class Form1
     ' Playlist preview: lets the user untick songs. Returns Nothing when the user cancels everything.
     Private Async Function BuildRequestsAsync(urls As List(Of String)) As Task(Of List(Of DownloadRequest))
         Dim result As New List(Of DownloadRequest)
-        If Not chkPreviewPlaylists.Checked Then
+        Dim preview = chkPreviewPlaylists.Checked
+        If Not preview AndAlso Not urls.Any(AddressOf SpotifyReader.IsSpotifyLink) Then
             result.AddRange(urls.Select(Function(u) New DownloadRequest(u)))
             Return result
         End If
@@ -354,17 +387,43 @@ Public Class Form1
         Try
             For i = 0 To urls.Count - 1
                 Dim url = urls(i)
-                If Not MediaQuery.LooksLikePlaylist(url) Then
+                Dim isSpotify = SpotifyReader.IsSpotifyLink(url)
+                If Not isSpotify AndAlso (Not preview OrElse Not MediaQuery.LooksLikePlaylist(url)) Then
                     result.Add(New DownloadRequest(url))
                     Continue For
                 End If
-                SetStatus($"Reading playlist {url}…")
+                SetStatus($"Reading {If(isSpotify, "Spotify ", "")}list {url}…")
                 Dim list As MediaList = Nothing
                 Try
-                    list = Await query.GetListAsync(url, opts, CancellationToken.None)
+                    list = If(isSpotify, Await SpotifyReader.GetListAsync(url, CancellationToken.None),
+                                         Await query.GetListAsync(url, opts, CancellationToken.None))
                 Catch ex As Exception
-                    Log($"Could not preview {url}: {ex.Message}", LogKind.Warning)
+                    Log($"Could not read {url}: {ex.Message}", LogKind.Warning)
                 End Try
+                If isSpotify Then
+                    ' Spotify can't be downloaded: every song becomes a YouTube search
+                    If list Is Nothing OrElse list.Entries.Count = 0 Then Continue For
+                    If list.Entries.Count >= SpotifyReader.PlaylistLimit Then
+                        Log($"Spotify shows only the first {SpotifyReader.PlaylistLimit} songs of a playlist – '{list.Title}' may have more.", LogKind.Warning)
+                    End If
+                    Dim chosen = list.Entries
+                    If preview AndAlso list.Entries.Count > 1 Then
+                        Using dlg As New PlaylistPreviewForm(list, url, urls.Count - 1 - i, opts, _tools.FfplayPath)
+                            dlg.ShowDialog(Me)
+                            Select Case dlg.Choice
+                                Case PreviewChoice.DownloadSelected : chosen = dlg.ChosenEntries.ToList()
+                                Case PreviewChoice.SkipLink : Continue For
+                                Case Else
+                                    SetStatus("Cancelled.")
+                                    Return Nothing
+                            End Select
+                        End Using
+                    End If
+                    Dim folder = If(list.IsPlaylist, list.Title, "")
+                    result.AddRange(chosen.Select(Function(e) New DownloadRequest(e.Url) With {.Known = SpotifyReader.ToKnown(e), .Folder = folder}))
+                    Log($"Spotify: {chosen.Count} song(s) from '{list.Title}' will be found on YouTube.", LogKind.Info)
+                    Continue For
+                End If
                 If list Is Nothing OrElse Not list.IsPlaylist OrElse list.Entries.Count <= 1 Then
                     result.Add(New DownloadRequest(url))
                     Continue For
@@ -492,7 +551,10 @@ Public Class Form1
             .SquareCover = _settings.SquareCover,
             .SponsorBlock = _settings.SponsorBlock,
             .SplitChapters = chkSplitChapters.Checked,
-            .SkipOwned = _settings.SkipOwned}
+            .SkipOwned = _settings.SkipOwned,
+            .OnlineTags = _settings.OnlineTags,
+            .Lyrics = _settings.Lyrics,
+            .LrcFile = _settings.LrcFile}
     End Function
 
     ''' <summary>One entry per line. Lines that aren't links become a YouTube search (first result).</summary>
@@ -501,7 +563,7 @@ Public Class Form1
         For Each raw In text.Split({vbCrLf, vbCr, vbLf}, StringSplitOptions.RemoveEmptyEntries)
             Dim line = raw.Trim()
             If line = "" OrElse line.StartsWith("#") Then Continue For
-            If Not line.Contains("://") AndAlso Not line.StartsWith("ytsearch", StringComparison.OrdinalIgnoreCase) Then
+            If Not line.Contains("://") AndAlso Not SpotifyReader.IsSpotifyLink(line) AndAlso Not line.StartsWith("ytsearch", StringComparison.OrdinalIgnoreCase) Then
                 line = "ytsearch1:" & line
             End If
             If Not result.Contains(line) Then result.Add(line)
@@ -936,7 +998,7 @@ Public Class Form1
     Private Sub OnUserPreferenceChanged(sender As Object, e As UserPreferenceChangedEventArgs)
         If e.Category = UserPreferenceCategory.General AndAlso IsHandleCreated Then
             BeginInvoke(Sub()
-                            If Theme.IsSystemDark() <> _palette.IsDark Then ApplyTheme()
+                            If Theme.Current().IsDark <> _palette.IsDark Then ApplyTheme()
                         End Sub)
         End If
     End Sub
@@ -1084,8 +1146,20 @@ Public Class Form1
         End If
     End Sub
 
+    Private Sub btnDuplicates_Click(sender As Object, e As EventArgs) Handles btnDuplicates.Click
+        Dim folder = txtOutputDir.Text.Trim()
+        If folder = "" OrElse Not Directory.Exists(folder) Then
+            MessageBox.Show(Me, "The Save-to folder doesn't exist yet.", "Duplicates", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Return
+        End If
+        Using dlg As New DuplicatesForm(folder)
+            dlg.ShowDialog(Me)
+        End Using
+    End Sub
+
     Private Sub btnSettings_Click(sender As Object, e As EventArgs) Handles btnSettings.Click
         Using dlg As New SettingsForm(_settings)
+            AddHandler dlg.ThemeChanged, Sub() ApplyTheme()
             dlg.ShowDialog(Me)
         End Using
     End Sub

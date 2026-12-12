@@ -1,13 +1,15 @@
-Imports System.IO
+﻿Imports System.IO
 Imports System.Threading
 
-''' <summary>Edit title / artist / album / year / track / genre and the cover of one audio file (TagLibSharp).</summary>
+''' <summary>Edit title / artist / album / year / track / genre / lyrics and the cover of one audio file (TagLibSharp).
+''' "Find online" fills album info, cover and lyrics from iTunes / MusicBrainz / LRCLIB.</summary>
 Public Class TagEditorForm
 
     Private ReadOnly _file As String
     Private ReadOnly _ffmpeg As String
     Private _cover As Byte()          ' current cover bytes (Nothing = no cover)
     Private _coverChanged As Boolean
+    Private _durationS As Double
 
     ''' <summary>New title / artist after saving (for the caller's lists).</summary>
     <ComponentModel.Browsable(False), ComponentModel.DesignerSerializationVisibility(ComponentModel.DesignerSerializationVisibility.Hidden)>
@@ -40,6 +42,8 @@ Public Class TagEditorForm
                 txtYear.Text = If(t.Year > 0, t.Year.ToString(), "")
                 txtTrack.Text = If(t.Track > 0, t.Track.ToString(), "")
                 txtGenre.Text = String.Join("; ", t.Genres)
+                txtLyrics.Text = If(t.Lyrics, "").Replace(vbCrLf, vbLf).Replace(vbLf, vbCrLf)
+                _durationS = If(f.Properties IsNot Nothing, f.Properties.Duration.TotalSeconds, 0)
                 Dim pic = t.Pictures.FirstOrDefault(Function(p) p.Type = TagLib.PictureType.FrontCover)
                 If pic Is Nothing Then pic = t.Pictures.FirstOrDefault()
                 _cover = pic?.Data?.Data
@@ -133,6 +137,7 @@ Public Class TagEditorForm
                 t.Year = year
                 t.Track = track
                 t.Genres = SplitList(txtGenre.Text)
+                t.Lyrics = NullIfEmpty(txtLyrics.Text)
                 If _coverChanged Then
                     If _cover Is Nothing Then
                         t.Pictures = Array.Empty(Of TagLib.IPicture)()
@@ -153,6 +158,61 @@ Public Class TagEditorForm
         Catch ex As Exception
             MessageBox.Show(Me, "Could not save the tags:" & vbCrLf & ex.Message, "Edit tags", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End Try
+    End Sub
+
+    ''' <summary>Fills album, album artist, year, track, genre, cover and lyrics from iTunes / MusicBrainz / LRCLIB.
+    ''' Nothing is saved until Save is pressed.</summary>
+    Private Async Sub btnFindOnline_Click(sender As Object, e As EventArgs) Handles btnFindOnline.Click
+        Dim sp = OnlineInfo.SplitArtistTitle(SplitList(txtArtist.Text).FirstOrDefault(), txtTitle.Text.Trim())
+        If sp.Title = "" Then
+            txtTitle.Focus()
+            Return
+        End If
+        btnFindOnline.Enabled = False
+        Dim oldText = btnFindOnline.Text
+        btnFindOnline.Text = "Looking…"
+        Dim found As New List(Of String)
+        Try
+            Dim info = Await OnlineInfo.FindSongInfoAsync(sp.Artist, sp.Title, _durationS, CancellationToken.None)
+            If IsDisposed Then Return
+            If info IsNot Nothing Then
+                If info.Album <> "" Then txtAlbum.Text = info.Album
+                If info.AlbumArtist <> "" Then txtAlbumArtist.Text = info.AlbumArtist
+                If info.Year > 0 Then txtYear.Text = info.Year.ToString()
+                If info.Track > 0 Then txtTrack.Text = info.Track.ToString()
+                If info.Genre <> "" Then txtGenre.Text = info.Genre
+                If txtArtist.Text.Trim() = "" AndAlso info.Artist <> "" Then txtArtist.Text = info.Artist
+                found.Add($"album info ({info.Source})")
+                Dim cover = Await OnlineInfo.DownloadImageAsync(info.CoverUrl, CancellationToken.None)
+                If IsDisposed Then Return
+                If cover IsNot Nothing Then
+                    _cover = cover
+                    _coverChanged = True
+                    ShowCover()
+                    found.Add("cover")
+                End If
+            End If
+            Dim lyr = Await OnlineInfo.FindLyricsAsync(sp.Artist, sp.Title, txtAlbum.Text.Trim(), _durationS, CancellationToken.None)
+            If IsDisposed Then Return
+            If lyr IsNot Nothing AndAlso Not lyr.IsEmpty Then
+                txtLyrics.Text = lyr.BestText.Replace(vbCrLf, vbLf).Replace(vbLf, vbCrLf)
+                found.Add(If(lyr.Synced <> "", "synced lyrics", "lyrics"))
+            End If
+        Catch ex As Exception
+            If Not IsDisposed Then MessageBox.Show(Me, "The online look-up failed:" & vbCrLf & ex.Message, "Find online", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        Finally
+            If Not IsDisposed Then
+                btnFindOnline.Enabled = True
+                btnFindOnline.Text = oldText
+            End If
+        End Try
+        If IsDisposed Then Return
+        If found.Count = 0 Then
+            MessageBox.Show(Me, $"Nothing found for ""{sp.Artist} – {sp.Title}"". Check the title and artist and try again.",
+                            "Find online", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Else
+            lblFile.Text = "Found " & String.Join(", ", found) & " – press Save to keep them."
+        End If
     End Sub
 
     Private Sub btnCancel_Click(sender As Object, e As EventArgs) Handles btnCancel.Click

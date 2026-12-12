@@ -1,4 +1,4 @@
-Imports System.Runtime.InteropServices
+﻿Imports System.Runtime.InteropServices
 Imports Microsoft.Win32
 
 Public Class ThemePalette
@@ -70,8 +70,15 @@ Public Module Theme
         Return False
     End Function
 
+    ''' <summary>"System" follows Windows; "Light" / "Dark" are fixed (Settings → Theme).</summary>
+    Public Property Mode As String = "System"
+
     Public Function Current() As ThemePalette
-        Return If(IsSystemDark(), Dark, Light)
+        Select Case Mode
+            Case "Light" : Return Light
+            Case "Dark" : Return Dark
+            Case Else : Return If(IsSystemDark(), Dark, Light)
+        End Select
     End Function
 
     ' ---- Win32 helpers ------------------------------------------------------

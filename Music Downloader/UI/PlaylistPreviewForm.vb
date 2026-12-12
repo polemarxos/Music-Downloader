@@ -20,6 +20,10 @@ Public Class PlaylistPreviewForm
     <ComponentModel.Browsable(False), ComponentModel.DesignerSerializationVisibility(ComponentModel.DesignerSerializationVisibility.Hidden)>
     Public Property PlaylistItems As String = ""
 
+    ''' <summary>The ticked songs (Spotify lists are downloaded song by song).</summary>
+    <ComponentModel.Browsable(False), ComponentModel.DesignerSerializationVisibility(ComponentModel.DesignerSerializationVisibility.Hidden)>
+    Public ReadOnly Property ChosenEntries As New List(Of MediaEntry)
+
     ''' <summary>For the designer only.</summary>
     Public Sub New()
         InitializeComponent()
@@ -128,6 +132,8 @@ Public Class PlaylistPreviewForm
         Dim all = lvItems.PickItems()
         Dim chosen = all.Where(Function(p) p.Checked).Select(Function(p) DirectCast(p.Data, MediaEntry).Index).ToList()
         PlaylistItems = If(chosen.Count = all.Count, "", FormatHelper.CompactRanges(chosen))
+        ChosenEntries.Clear()
+        ChosenEntries.AddRange(all.Where(Function(p) p.Checked).Select(Function(p) DirectCast(p.Data, MediaEntry)))
         _choice = PreviewChoice.DownloadSelected
         DialogResult = DialogResult.OK
         Close()

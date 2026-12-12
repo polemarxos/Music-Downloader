@@ -95,16 +95,35 @@ Public Class DownloadOptions
     Public Property SkipOwned As Boolean
     ' Songs in the music folder; built at the start of a batch when SkipOwned is on
     Public Property Library As LibraryIndex
+    ' Album, year, track number, genre and a sharp cover from iTunes / MusicBrainz
+    Public Property OnlineTags As Boolean = True
+    ' Lyrics from LRCLIB, stored in the song
+    Public Property Lyrics As Boolean = True
+    ' Also save time-synced lyrics as a .lrc file next to the song
+    Public Property LrcFile As Boolean
 End Class
 
 ''' <summary>One link to download. PlaylistItems = yt-dlp --playlist-items value ("1,3,5"), empty = everything.</summary>
 Public Class DownloadRequest
     Public Property Url As String
     Public Property PlaylistItems As String = ""
+    ''' <summary>Song details known in advance (Spotify): used for the file name and the tags.</summary>
+    Public Property Known As KnownSong
+    ''' <summary>Sub folder for this song when "Playlist folders" is on (e.g. the Spotify playlist name).</summary>
+    Public Property Folder As String = ""
     Public Sub New(url As String, Optional playlistItems As String = "")
         Me.Url = url
         Me.PlaylistItems = If(playlistItems, "")
     End Sub
+End Class
+
+''' <summary>A song whose details come from somewhere else than the download (Spotify).</summary>
+Public Class KnownSong
+    Public Property Artist As String = ""
+    Public Property Title As String = ""
+    Public Property Album As String = ""
+    Public Property Track As Integer
+    Public Property DurationS As Double
 End Class
 
 Public Class BatchSummary
@@ -148,6 +167,8 @@ Public Class DownloadService
     Private Class Job
         Public SourceUrl As String
         Public PlaylistItems As String = ""
+        Public Known As KnownSong
+        Public Folder As String = ""
         Public ReadOnly PostTasks As New List(Of Task)
         Public Placeholder As QueueItem
         Public PlaceholderUsed As Boolean
@@ -275,8 +296,10 @@ Public Class DownloadService
         SyncLock _sync
             For Each r In requests
                 Dim u = r.Url
-                Dim ph As New QueueItem With {.Title = u, .Url = u, .SourceUrl = u}
-                Dim j As New Job With {.SourceUrl = u, .Placeholder = ph, .PlaylistItems = r.PlaylistItems}
+                Dim shown = If(r.Known IsNot Nothing AndAlso r.Known.Title <> "",
+                               If(r.Known.Artist <> "", r.Known.Artist & " - ", "") & r.Known.Title, u)
+                Dim ph As New QueueItem With {.Title = shown, .Url = u, .SourceUrl = u}
+                Dim j As New Job With {.SourceUrl = u, .Placeholder = ph, .PlaylistItems = r.PlaylistItems, .Known = r.Known, .Folder = If(r.Folder, "")}
                 j.Items.Add(ph)
                 _jobs.Add(j)
                 fresh.Add(j)
@@ -422,7 +445,7 @@ Public Class DownloadService
 
         If o.UseArchive AndAlso Not String.IsNullOrEmpty(o.ArchivePath) Then AddArgs(a, "--download-archive", o.ArchivePath)
 
-        AddArgs(a, "-P", o.OutputDirectory, "-o", OutputTemplate(o))
+        AddArgs(a, "-P", o.OutputDirectory, "-o", OutputTemplate(o, url, j.Known, j.Folder))
         AddArgs(a, "--", url)
         Return psi
     End Function
@@ -442,16 +465,37 @@ Public Class DownloadService
         End Select
     End Function
 
-    Public Shared Function OutputTemplate(o As DownloadOptions) As String
+    ''' <param name="url">A search ("ytsearch1:…") has no real playlist, so it never gets a playlist folder.</param>
+    ''' <param name="known">Song details known in advance: the file is named from them.</param>
+    ''' <param name="folder">Fixed sub folder (Spotify playlist) instead of yt-dlp's playlist title.</param>
+    Public Shared Function OutputTemplate(o As DownloadOptions, Optional url As String = "", Optional known As KnownSong = Nothing,
+                                          Optional folder As String = "") As String
+        Dim isSearch = If(url, "").StartsWith("ytsearch", StringComparison.OrdinalIgnoreCase)
         Dim name As String
+        If known IsNot Nothing AndAlso known.Title <> "" Then
+            Dim text As String
+            Select Case o.FileNameTemplate
+                Case "Artist - Title" : text = If(known.Artist <> "", known.Artist & " - ", "") & known.Title
+                Case "Number - Title" : text = If(known.Track > 0, known.Track.ToString("00") & " - ", "") & known.Title
+                Case Else : text = known.Title
+            End Select
+            ' Literal text in a yt-dlp template: % must be doubled
+            name = AudioPostProcessor.SafeFileName(text).Replace("%", "%%") & ".%(ext)s"
+        Else
+            name = Nothing
+        End If
+        If name Is Nothing Then
         Select Case o.FileNameTemplate
             Case "Artist - Title" : name = "%(meta_artist,artist,creator,uploader|Unknown)s - %(meta_title,track,title)s.%(ext)s"
             Case "Number - Title" : name = "%(playlist_index&{} - |)s%(title)s.%(ext)s"
             Case Else : name = "%(title)s.%(ext)s"
         End Select
+        End If
+        If Not o.PlaylistSubfolder Then Return name
+        If folder <> "" Then Return AudioPostProcessor.SafeFileName(folder).Replace("%", "%%") & "/" & name
+        If isSearch Then Return name
         ' Playlists get their own folder, single songs go straight into the output folder ("." = no subfolder)
-        If o.PlaylistSubfolder Then name = "%(playlist_title|.)s/" & name
-        Return name
+        Return "%(playlist_title|.)s/" & name
     End Function
 
     Private Shared Function QuoteArg(s As String) As String
@@ -633,7 +677,8 @@ Public Class DownloadService
             If item.Artist = "" Then item.Artist = Field(info, "meta_artist", "artist", "uploader")
             Dim chapters = If(o.SplitChapters, ParseChapters(json), New List(Of (StartS As Double, EndS As Double, Title As String)))
             Dim needsWork = o.TrimSilence OrElse (o.SquareCover AndAlso o.EmbedThumbnail) OrElse
-                            (o.SkipOwned AndAlso o.Library IsNot Nothing) OrElse chapters.Count >= 2
+                            (o.SkipOwned AndAlso o.Library IsNot Nothing) OrElse chapters.Count >= 2 OrElse
+                            o.OnlineTags OrElse o.Lyrics OrElse j.Known IsNot Nothing
             If needsWork Then
                 item.Status = ItemStatus.Converting
                 item.Detail = "Finishing…"
@@ -641,7 +686,8 @@ Public Class DownloadService
                 item.SpeedText = "" : item.EtaText = ""
                 Dim target = item
                 ' Runs off the output-reader thread so yt-dlp keeps going with the next song
-                j.PostTasks.Add(Task.Run(Function() PostProcessAsync(target, o, chapters, ct)))
+                Dim known = j.Known
+                j.PostTasks.Add(Task.Run(Function() PostProcessAsync(target, o, chapters, known, ct)))
             Else
                 MarkDone(item)
             End If
@@ -669,8 +715,15 @@ Public Class DownloadService
     ''' </summary>
     Private Async Function PostProcessAsync(item As QueueItem, o As DownloadOptions,
                                             chapters As List(Of (StartS As Double, EndS As Double, Title As String)),
-                                            ct As CancellationToken) As Task
+                                            known As KnownSong, ct As CancellationToken) As Task
         Dim file = item.FilePath
+        If known IsNot Nothing AndAlso known.Title <> "" Then
+            ' Spotify knows the real artist / title – better than the YouTube video's
+            SyncLock _sync
+                item.Title = If(known.Artist <> "", known.Artist & " - ", "") & known.Title
+                item.Artist = known.Artist
+            End SyncLock
+        End If
 
         ' 1) Already in the music folder? Then don't keep a second copy.
         If o.SkipOwned AndAlso o.Library IsNot Nothing Then
@@ -693,8 +746,27 @@ Public Class DownloadService
             End If
         End If
 
+        Dim tagsOk = IO.File.Exists(file) AndAlso Not file.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)
+        Dim splitting = chapters.Count >= 2
+
+        ' 1b) Song details known in advance (Spotify)
+        If tagsOk AndAlso known IsNot Nothing AndAlso known.Title <> "" AndAlso o.AddMetadata Then
+            Try
+                AudioPostProcessor.ApplyKnown(file, known)
+            Catch ex As Exception
+                PostLog($"Could not write the tags of {Path.GetFileName(file)}: {ex.Message}", LogKind.Warning)
+            End Try
+        End If
+
+        ' 1c) Album, year, track number and a sharp cover (not for albums that get split into tracks)
+        Dim coverReplaced = False
+        If tagsOk AndAlso o.OnlineTags AndAlso o.AddMetadata AndAlso Not splitting AndAlso Not ct.IsCancellationRequested Then
+            SetDetail(item, "Looking up album info…")
+            coverReplaced = Await AddSongInfoAsync(item, file, o, ct)
+        End If
+
         ' 2) Square cover (before splitting, so every track gets it)
-        If o.SquareCover AndAlso o.EmbedThumbnail AndAlso Not ct.IsCancellationRequested Then
+        If tagsOk AndAlso o.SquareCover AndAlso (o.EmbedThumbnail OrElse coverReplaced) AndAlso Not ct.IsCancellationRequested Then
             SetDetail(item, "Squaring cover…")
             Try
                 Await AudioPostProcessor.SquareCoverAsync(o.FfmpegPath, file, ct)
@@ -737,6 +809,17 @@ Public Class DownloadService
             Next
         End If
 
+        ' 5) Lyrics
+        If tagsOk AndAlso o.Lyrics AndAlso Not ct.IsCancellationRequested Then
+            SetDetail(item, "Looking for lyrics…")
+            Dim found = 0
+            For Each f In files
+                If ct.IsCancellationRequested Then Exit For
+                If Await AddLyricsAsync(item, f, o, files.Count > 1, ct) Then found += 1
+            Next
+            If files.Count > 1 AndAlso found > 0 Then PostLog($"Lyrics added to {found} of {files.Count} tracks.", LogKind.Detail)
+        End If
+
         SyncLock _sync
             MarkDone(item)
             If item.SplitFiles.Count > 0 Then item.Detail = $"Done – {item.SplitFiles.Count} tracks"
@@ -764,6 +847,59 @@ Public Class DownloadService
         Catch
         End Try
         Return result
+    End Function
+
+    ''' <summary>Artist and title to look a file up with: its tags, else the queue row.</summary>
+    Private Shared Function LookupNames(item As QueueItem, file As String, isTrack As Boolean) As (Artist As String, Title As String, Album As String, DurationS As Double, HasLyrics As Boolean)
+        Dim b = AudioPostProcessor.ReadBasics(file)
+        Dim artist = If(b.Artist <> "", b.Artist, item.Artist)
+        Dim title = If(b.Title <> "", b.Title, If(isTrack, Path.GetFileNameWithoutExtension(file), item.Title))
+        Dim split = OnlineInfo.SplitArtistTitle(artist, title)
+        Return (split.Artist, split.Title, b.Album, b.DurationS, b.HasLyrics)
+    End Function
+
+    ''' <summary>Returns True when the cover was replaced.</summary>
+    Private Async Function AddSongInfoAsync(item As QueueItem, file As String, o As DownloadOptions, ct As CancellationToken) As Task(Of Boolean)
+        Try
+            Dim n = LookupNames(item, file, False)
+            Dim info = Await OnlineInfo.FindSongInfoAsync(n.Artist, n.Title, n.DurationS, ct)
+            If info Is Nothing Then
+                PostLog($"No album info found for {Path.GetFileName(file)}", LogKind.Detail)
+                Return False
+            End If
+            ' A cover from the same album only: a YouTube Music "Topic" song already names its album
+            Dim cover As Byte() = Nothing
+            If o.EmbedThumbnail AndAlso info.CoverUrl <> "" AndAlso
+               (n.Album = "" OrElse LibraryIndex.Normalize(n.Album) = LibraryIndex.Normalize(info.Album)) Then
+                cover = Await OnlineInfo.DownloadImageAsync(info.CoverUrl, ct)
+            End If
+            AudioPostProcessor.ApplySongInfo(file, info, cover, overwrite:=False)
+            PostLog($"Album info from {info.Source}: {info.Album}" & If(info.Year > 0, $" ({info.Year})", "") &
+                    If(cover IsNot Nothing, " + cover", "") & $" – {Path.GetFileName(file)}", LogKind.Detail)
+            Return cover IsNot Nothing
+        Catch ex As Exception When Not ct.IsCancellationRequested
+            PostLog($"Album info look-up failed for {Path.GetFileName(file)}: {ex.Message}", LogKind.Detail)
+            Return False
+        End Try
+    End Function
+
+    Private Async Function AddLyricsAsync(item As QueueItem, file As String, o As DownloadOptions, isTrack As Boolean, ct As CancellationToken) As Task(Of Boolean)
+        Try
+            Dim n = LookupNames(item, file, isTrack)
+            If n.HasLyrics Then Return True
+            Dim lyr = Await OnlineInfo.FindLyricsAsync(n.Artist, n.Title, n.Album, n.DurationS, ct)
+            If lyr Is Nothing OrElse lyr.IsEmpty Then
+                If Not isTrack Then PostLog($"No lyrics found for {Path.GetFileName(file)}", LogKind.Detail)
+                Return False
+            End If
+            AudioPostProcessor.SetLyrics(file, lyr.BestText)
+            If o.LrcFile AndAlso lyr.Synced <> "" Then AudioPostProcessor.WriteLrcFile(file, lyr.Synced)
+            If Not isTrack Then PostLog($"Lyrics added{If(lyr.Synced <> "", " (synced)", "")}: {Path.GetFileName(file)}", LogKind.Detail)
+            Return True
+        Catch ex As Exception When Not ct.IsCancellationRequested
+            PostLog($"Lyrics look-up failed for {Path.GetFileName(file)}: {ex.Message}", LogKind.Detail)
+            Return False
+        End Try
     End Function
 
     Private Sub SetDetail(item As QueueItem, text As String)

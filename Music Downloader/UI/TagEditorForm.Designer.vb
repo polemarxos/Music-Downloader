@@ -1,4 +1,4 @@
-<Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()>
+﻿<Global.Microsoft.VisualBasic.CompilerServices.DesignerGenerated()>
 Partial Class TagEditorForm
     Inherits ThemedDialog
 
@@ -37,6 +37,9 @@ Partial Class TagEditorForm
         txtTrack = New TextBox()
         lblGenre = New Label()
         txtGenre = New TextBox()
+        lblLyrics = New Label()
+        txtLyrics = New TextBox()
+        btnFindOnline = New ThemedButton()
         lblFile = New Label()
         tlpBottom = New TableLayoutPanel()
         btnSave = New ThemedButton()
@@ -147,6 +150,8 @@ Partial Class TagEditorForm
         tlpFields.Controls.Add(txtTrack, 1, 5)
         tlpFields.Controls.Add(lblGenre, 0, 6)
         tlpFields.Controls.Add(txtGenre, 1, 6)
+        tlpFields.Controls.Add(lblLyrics, 0, 7)
+        tlpFields.Controls.Add(txtLyrics, 1, 7)
         tlpFields.Dock = DockStyle.Fill
         tlpFields.Margin = New Padding(0)
         tlpFields.Name = "tlpFields"
@@ -274,6 +279,35 @@ Partial Class TagEditorForm
         txtGenre.Name = "txtGenre"
         txtGenre.TabIndex = 16
         '
+        ' lblLyrics
+        '
+        lblLyrics.Anchor = AnchorStyles.Top Or AnchorStyles.Left
+        lblLyrics.AutoSize = True
+        lblLyrics.Margin = New Padding(0, 7, 10, 0)
+        lblLyrics.Name = "lblLyrics"
+        lblLyrics.Text = "Lyrics"
+        '
+        ' txtLyrics
+        '
+        txtLyrics.AcceptsReturn = True
+        txtLyrics.BorderStyle = BorderStyle.FixedSingle
+        txtLyrics.Dock = DockStyle.Fill
+        txtLyrics.Margin = New Padding(0, 4, 0, 0)
+        txtLyrics.Multiline = True
+        txtLyrics.Name = "txtLyrics"
+        txtLyrics.ScrollBars = ScrollBars.Vertical
+        txtLyrics.TabIndex = 17
+        txtLyrics.WordWrap = True
+        '
+        ' btnFindOnline
+        '
+        btnFindOnline.Anchor = AnchorStyles.Left
+        btnFindOnline.Margin = New Padding(0)
+        btnFindOnline.Name = "btnFindOnline"
+        btnFindOnline.Size = New Size(240, 34)
+        btnFindOnline.TabIndex = 2
+        btnFindOnline.Text = "Find album info && lyrics online"
+        '
         ' lblFile
         '
         lblFile.AutoEllipsis = True
@@ -291,6 +325,7 @@ Partial Class TagEditorForm
         tlpBottom.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100F))
         tlpBottom.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
         tlpBottom.ColumnStyles.Add(New ColumnStyle(SizeType.AutoSize))
+        tlpBottom.Controls.Add(btnFindOnline, 0, 0)
         tlpBottom.Controls.Add(btnSave, 1, 0)
         tlpBottom.Controls.Add(btnCancel, 2, 0)
         tlpBottom.Dock = DockStyle.Fill
@@ -322,7 +357,7 @@ Partial Class TagEditorForm
         AcceptButton = btnSave
         AutoScaleDimensions = New SizeF(7F, 15F)
         AutoScaleMode = AutoScaleMode.Font
-        ClientSize = New Size(680, 420)
+        ClientSize = New Size(720, 600)
         Controls.Add(tlpRoot)
         Font = New Font("Segoe UI", 9F)
         MinimumSize = New Size(600, 420)
@@ -362,6 +397,9 @@ Partial Class TagEditorForm
     Friend WithEvents txtTrack As TextBox
     Friend WithEvents lblGenre As Label
     Friend WithEvents txtGenre As TextBox
+    Friend WithEvents lblLyrics As Label
+    Friend WithEvents txtLyrics As TextBox
+    Friend WithEvents btnFindOnline As ThemedButton
     Friend WithEvents lblFile As Label
     Friend WithEvents tlpBottom As TableLayoutPanel
     Friend WithEvents btnSave As ThemedButton

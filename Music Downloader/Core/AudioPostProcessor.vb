@@ -1,4 +1,4 @@
-Imports System.Globalization
+﻿Imports System.Globalization
 Imports System.IO
 Imports System.Text.RegularExpressions
 Imports System.Threading
@@ -209,6 +209,72 @@ Public Module AudioPostProcessor
             End Try
         End Try
     End Function
+
+    ''' <summary>Artist, title, album and length from the file's tags (empty strings when unreadable).</summary>
+    Public Function ReadBasics(file As String) As (Artist As String, Title As String, Album As String, DurationS As Double, HasLyrics As Boolean)
+        Try
+            Using f = TagLib.File.Create(file)
+                Return (If(f.Tag.FirstPerformer, ""), If(f.Tag.Title, ""), If(f.Tag.Album, ""),
+                        If(f.Properties IsNot Nothing, f.Properties.Duration.TotalSeconds, 0),
+                        Not String.IsNullOrWhiteSpace(f.Tag.Lyrics))
+            End Using
+        Catch
+            Return ("", "", "", 0, False)
+        End Try
+    End Function
+
+    ''' <summary>
+    ''' Writes album information. Fields that already have a value are kept unless overwrite is True
+    ''' (the tag editor's "Find online"). The cover is replaced when one is given.
+    ''' </summary>
+    Public Sub ApplySongInfo(file As String, info As SongInfo, coverJpeg As Byte(), overwrite As Boolean)
+        Using f = TagLib.File.Create(file)
+            Dim t = f.Tag
+            If info.Album <> "" AndAlso (overwrite OrElse String.IsNullOrWhiteSpace(t.Album)) Then t.Album = info.Album
+            If info.AlbumArtist <> "" AndAlso (overwrite OrElse t.AlbumArtists.Length = 0) Then t.AlbumArtists = {info.AlbumArtist}
+            ' Always: yt-dlp stores the video's upload date here (e.g. 20091025), not the year the song came out
+            If info.Year > 0 Then t.Year = CUInt(info.Year)
+            If info.Track > 0 AndAlso (overwrite OrElse t.Track = 0) Then
+                t.Track = CUInt(info.Track)
+                If info.TrackCount > 0 Then t.TrackCount = CUInt(info.TrackCount)
+            End If
+            If info.Disc > 0 AndAlso info.DiscCount > 1 AndAlso (overwrite OrElse t.Disc = 0) Then
+                t.Disc = CUInt(info.Disc)
+                t.DiscCount = CUInt(info.DiscCount)
+            End If
+            If info.Genre <> "" AndAlso (overwrite OrElse t.Genres.Length = 0) Then t.Genres = {info.Genre}
+            If coverJpeg IsNot Nothing Then
+                t.Pictures = {New TagLib.Picture(New TagLib.ByteVector(coverJpeg)) With {
+                    .Type = TagLib.PictureType.FrontCover, .MimeType = "image/jpeg", .Description = "Cover"}}
+            End If
+            f.Save()
+        End Using
+    End Sub
+
+    ''' <summary>Title, artist, album and track number known in advance (Spotify) replace the video's.</summary>
+    Public Sub ApplyKnown(file As String, known As KnownSong)
+        Using f = TagLib.File.Create(file)
+            f.Tag.Title = known.Title
+            If known.Artist <> "" Then f.Tag.Performers = {known.Artist}
+            If known.Album <> "" Then f.Tag.Album = known.Album
+            If known.Track > 0 Then f.Tag.Track = CUInt(known.Track)
+            f.Save()
+        End Using
+    End Sub
+
+    ''' <summary>Stores lyrics in the song (USLT in mp3, ©lyr in m4a, LYRICS in opus/flac).</summary>
+    Public Sub SetLyrics(file As String, text As String)
+        Using f = TagLib.File.Create(file)
+            f.Tag.Lyrics = If(String.IsNullOrWhiteSpace(text), Nothing, text.Replace(vbCrLf, vbLf).Replace(vbLf, vbCrLf))
+            f.Save()
+        End Using
+    End Sub
+
+    ''' <summary>"song.m4a" -> "song.lrc" next to it (players such as foobar2000, MusicBee, Poweramp read it).</summary>
+    Public Sub WriteLrcFile(audioFile As String, synced As String)
+        Dim lrc = Path.ChangeExtension(audioFile, ".lrc")
+        IO.File.WriteAllText(lrc, synced.Replace(vbCrLf, vbLf).Replace(vbLf, vbCrLf), New Text.UTF8Encoding(False))
+    End Sub
 
     ''' <summary>Replaces all pictures with one front cover (Nothing = remove the cover).</summary>
     Public Sub SetCover(file As String, jpegBytes As Byte())

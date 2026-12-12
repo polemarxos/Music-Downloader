@@ -25,6 +25,13 @@ Public Class AppSettings
     Public Property SponsorBlock As Boolean = True
     Public Property SkipOwned As Boolean = True
     Public Property SplitChapters As Boolean = False
+    Public Property OnlineTags As Boolean = True
+    Public Property Lyrics As Boolean = True
+    Public Property LrcFile As Boolean = False
+    ''' <summary>"System" (like Windows), "Light" or "Dark".</summary>
+    Public Property Theme As String = "System"
+    ''' <summary>Version that ran last time – used to show "What's new" once after an update.</summary>
+    Public Property LastRunVersion As String = ""
     Public Property PreviewPlaylists As Boolean = True
     Public Property MinimizeToTray As Boolean = True
     Public Property CloseToTray As Boolean = False

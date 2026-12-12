@@ -1,4 +1,4 @@
-Imports System.Diagnostics
+﻿Imports System.Diagnostics
 Imports System.Text
 Imports System.Text.Json
 Imports System.Threading
@@ -12,6 +12,7 @@ Public Class MediaEntry
     Public Property Uploader As String = ""
     Public Property Duration As Double = -1
     Public Property ThumbnailUrl As String = ""
+    Public Property Album As String = ""          ' Spotify albums
 
     Public ReadOnly Property DurationText As String
         Get

@@ -3,6 +3,7 @@ Public Class SettingsForm
 
     Private ReadOnly _settings As AppSettings
     Private Shared ReadOnly Intervals As Integer() = {1, 3, 6, 12, 24}
+    Private Shared ReadOnly ThemeModes As String() = {"System", "Light", "Dark"}
 
     ''' <summary>For the designer only.</summary>
     Public Sub New()
@@ -15,6 +16,11 @@ Public Class SettingsForm
         chkSquareCover.Checked = settings.SquareCover
         chkSponsorBlock.Checked = settings.SponsorBlock
         chkSkipOwned.Checked = settings.SkipOwned
+        chkOnlineTags.Checked = settings.OnlineTags
+        chkLyrics.Checked = settings.Lyrics
+        chkLrcFile.Checked = settings.LrcFile
+        chkLrcFile.Enabled = settings.Lyrics
+        cboTheme.SelectedIndex = Math.Max(0, Array.IndexOf(ThemeModes, settings.Theme))
         chkMinimizeToTray.Checked = settings.MinimizeToTray
         chkCloseToTray.Checked = settings.CloseToTray
         chkNotifications.Checked = settings.Notifications
@@ -22,6 +28,34 @@ Public Class SettingsForm
         cboInterval.SelectedIndex = If(i >= 0, i, 2)
         lblDataFolder.Text = "Settings, history and tools are kept in:" & vbCrLf & AppSettings.DataFolder &
             If(AppSettings.UsingFallbackFolder, vbCrLf & "(the app folder is read-only, so this fallback folder is used)", "")
+    End Sub
+
+    Private Sub chkLyrics_CheckedChanged(sender As Object, e As EventArgs) Handles chkLyrics.CheckedChanged
+        chkLrcFile.Enabled = chkLyrics.Checked
+    End Sub
+
+    ' Try the theme right away; Cancel puts the old one back
+    Private ReadOnly _oldTheme As String = Theme.Mode
+    Private Sub cboTheme_SelectedIndexChanged(sender As Object, e As EventArgs) Handles cboTheme.SelectedIndexChanged
+        If _settings Is Nothing OrElse cboTheme.SelectedIndex < 0 OrElse Not IsHandleCreated Then Return
+        If Theme.Mode = ThemeModes(cboTheme.SelectedIndex) Then Return
+        Theme.Mode = ThemeModes(cboTheme.SelectedIndex)
+        ApplyTheme()
+        RaiseEvent ThemeChanged(Me, EventArgs.Empty)
+    End Sub
+
+    Public Event ThemeChanged As EventHandler
+
+    Protected Overrides Sub OnFormClosed(e As FormClosedEventArgs)
+        If DialogResult <> DialogResult.OK AndAlso Theme.Mode <> _oldTheme Then
+            Theme.Mode = _oldTheme
+            RaiseEvent ThemeChanged(Me, EventArgs.Empty)
+        End If
+        MyBase.OnFormClosed(e)
+    End Sub
+
+    Private Sub btnWhatsNew_Click(sender As Object, e As EventArgs) Handles btnWhatsNew.Click
+        WhatsNewForm.ShowChangelog(Me, Changelog.Embedded(), "What's new in Music Downloader", maxVersions:=6)
     End Sub
 
     Private Sub btnOpenData_Click(sender As Object, e As EventArgs) Handles btnOpenData.Click
@@ -32,6 +66,10 @@ Public Class SettingsForm
         _settings.SquareCover = chkSquareCover.Checked
         _settings.SponsorBlock = chkSponsorBlock.Checked
         _settings.SkipOwned = chkSkipOwned.Checked
+        _settings.OnlineTags = chkOnlineTags.Checked
+        _settings.Lyrics = chkLyrics.Checked
+        _settings.LrcFile = chkLrcFile.Checked
+        _settings.Theme = ThemeModes(Math.Max(0, cboTheme.SelectedIndex))
         _settings.MinimizeToTray = chkMinimizeToTray.Checked
         _settings.CloseToTray = chkCloseToTray.Checked
         _settings.Notifications = chkNotifications.Checked

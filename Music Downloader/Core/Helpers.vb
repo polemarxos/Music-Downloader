@@ -95,4 +95,15 @@ Public Module ProcessRunner
         Catch
         End Try
     End Sub
+
+    ''' <summary>Opens a web link in the default browser (http/https only).</summary>
+    Public Sub OpenUrl(url As String)
+        Try
+            If url IsNot Nothing AndAlso (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) OrElse
+                                          url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) Then
+                Process.Start(New ProcessStartInfo(url) With {.UseShellExecute = True})
+            End If
+        Catch
+        End Try
+    End Sub
 End Module
