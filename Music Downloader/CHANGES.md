@@ -1,3 +1,9 @@
+# Music Downloader 2.6.2
+
+- **Check for updates**: when a new Music Downloader version is found, you now only see the
+  "update ready" window – no more "all tools are up to date" message on top of it. When there is no
+  new version, one message shows both the app's and the tools' versions.
+
 # Music Downloader 2.6.1
 
 - **Songs start faster when you listen before downloading** (especially Spotify songs):

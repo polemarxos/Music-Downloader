@@ -183,6 +183,8 @@ Public Class Form1
         _toolsBusy = True
         UpdateButtons()
         Dim progress As New Progress(Of ToolProgress)(AddressOf ShowToolProgress)
+        Dim toolsSummary = ""
+        Dim toolsFailed = False
         Try
             _tools.MigrateOldTools()
             If AppSettings.UsingFallbackFolder OrElse _tools.UsingFallbackFolder Then
@@ -228,14 +230,19 @@ Public Class Form1
                 Dim msg = If(updated > 0, $"{updated} tool update(s) installed.",
                           If(failed > 0, "Update check finished with problems (see log).", "All tools are up to date."))
                 Log(msg, If(failed > 0, LogKind.Warning, LogKind.Success))
-                If manual Then
-                    MessageBox.Show(Me, msg & vbCrLf & vbCrLf & String.Join(vbCrLf, infos.Select(Function(i) $"{i.Name}: {If(i.InstalledVersion = "", "not installed", i.InstalledVersion)}")),
-                                    "Tool updates", MessageBoxButtons.OK, If(failed > 0, MessageBoxIcon.Warning, MessageBoxIcon.Information))
-                End If
+                toolsSummary = msg & vbCrLf & String.Join(vbCrLf, infos.Select(Function(i) $"{i.Name}: {If(i.InstalledVersion = "", "not installed", i.InstalledVersion)}"))
+                toolsFailed = failed > 0
             End If
 
             Await RefreshToolVersionsAsync()
-            If checkOnline Then Await CheckAppUpdateAsync(manual)
+            If checkOnline Then
+                ' A new app version shows its own "update ready" window – then no extra message
+                Dim appLine = Await CheckAppUpdateAsync(manual)
+                If manual AndAlso appLine IsNot Nothing Then
+                    MessageBox.Show(Me, appLine & vbCrLf & vbCrLf & toolsSummary, "Check for updates", MessageBoxButtons.OK,
+                                    If(toolsFailed, MessageBoxIcon.Warning, MessageBoxIcon.Information))
+                End If
+            End If
         Catch ex As Exception
             Log("Tool check failed: " & ex.Message, LogKind.Error)
         End Try
@@ -248,23 +255,25 @@ Public Class Form1
     End Function
 
     ''' <summary>Self-update: download a newer release from GitHub, install it when the app closes (or restart now).</summary>
-    Private Async Function CheckAppUpdateAsync(manual As Boolean) As Task
-        If _stagedUpdate <> "" Then Return
+    ''' <summary>Returns a line for the "Check for updates" message, or Nothing when a new version was found
+    ''' (then the "update ready" window has been shown instead).</summary>
+    Private Async Function CheckAppUpdateAsync(manual As Boolean) As Task(Of String)
+        If _stagedUpdate <> "" Then Return $"Music Downloader {_stagedVersion} is downloaded – it installs when you close the app."
         Dim tag As String
         Try
             tag = Await _appUpdater.GetLatestTagAsync(CancellationToken.None)
         Catch ex As Exception
             Log("Could not check for a new Music Downloader version: " & ex.Message, LogKind.Detail)
-            Return
+            Return "Could not check for a new Music Downloader version (see log)."
         End Try
         If Not AppUpdater.IsNewer(tag) Then
             If manual Then Log($"Music Downloader {AppUpdater.CurrentVersion} is the latest version.", LogKind.Success)
-            Return
+            Return $"Music Downloader {AppUpdater.CurrentVersion} is the latest version."
         End If
         Dim version = tag.TrimStart("v"c, "V"c)
         If Not AppUpdater.CanWriteAppFolder() Then
             Log($"Music Downloader {version} is available, but the install folder is read-only. Download it from {AppUpdater.ReleasesPage}", LogKind.Warning)
-            Return
+            Return $"Music Downloader {version} is available, but the app's folder is read-only – download it from the Releases page."
         End If
 
         Log($"New Music Downloader version {version} found – downloading…", LogKind.Info)
@@ -274,12 +283,12 @@ Public Class Form1
             _stagedVersion = version
         Catch ex As Exception
             Log($"App update download failed: {ex.Message}", LogKind.Warning)
-            Return
+            Return $"Music Downloader {version} is available, but downloading it failed (see log)."
         End Try
 
         Log($"Music Downloader {version} is ready and will be installed when you close the app.", LogKind.Success)
         SetStatus($"Update {version} ready – it installs when you close the app.")
-        If _service.IsRunning Then Return ' don't interrupt downloads; installs on exit
+        If _service.IsRunning Then Return Nothing ' don't interrupt downloads; installs on exit
         Dim restartNow As Boolean
         Dim sections = Changelog.Between(Await Changelog.DownloadAsync(tag, CancellationToken.None), AppUpdater.CurrentVersion, version)
         If sections.Count > 0 Then
@@ -297,6 +306,7 @@ Public Class Form1
             _restartAfterUpdate = True
             BeginInvoke(Sub() Close())
         End If
+        Return Nothing
     End Function
 
     Private Sub ShowToolProgress(p As ToolProgress)
