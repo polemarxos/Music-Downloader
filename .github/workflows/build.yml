@@ -77,7 +77,7 @@ jobs:
           $pattern = '(?ms)^#\s+Music Downloader\s+v?' + [regex]::Escape($v) + '[ \t]*\r?$(.*?)(?=^#\s+Music Downloader|\z)'
           $m = [regex]::Match($md, $pattern)
           $notes = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "" }
-          $which = '**Which file?** `MusicDownloader-standalone.exe` runs on any Windows 10/11 PC (x64), nothing to install. `MusicDownloader.exe` is smaller but needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). Put the exe in a folder you can write to. Installed copies update themselves.'
+          $which = '**Which file?** `MusicDownloader-Setup-' + $v + '.exe` installs it in its own folder (recommended, no administrator needed). `MusicDownloader-standalone.exe` runs on any Windows 10/11 PC (x64), nothing to install. `MusicDownloader.exe` is smaller but needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). Put the exe in a folder you can write to. Installed copies update themselves.'
           $body = if ($notes) { "## What's new`n`n$notes`n`n$which" } else { $which }
           # A release written by hand on github.com keeps its own text
           if ("${{ github.event_name }}" -eq "release" -and $env:HAND_BODY) { $body = $env:HAND_BODY }
@@ -98,6 +98,20 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item "out/fd/Music Downloader.exe" dist/MusicDownloader.exe
           Copy-Item "out/sc/Music Downloader.exe" dist/MusicDownloader-standalone.exe
+          Get-ChildItem dist | Format-Table Name, Length
+
+      # Installer: puts the standalone edition in its own folder (only for the user by default, no admin).
+      # The installed copy updates itself with MusicDownloader-standalone.exe, like the portable one.
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          New-Item -ItemType Directory -Force setupsrc | Out-Null
+          Copy-Item dist/MusicDownloader-standalone.exe setupsrc/MusicDownloader.exe
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DAppVersion=$v" "/DSourceDir=$PWD\setupsrc" installer/MusicDownloader.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
           Get-ChildItem dist | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v4

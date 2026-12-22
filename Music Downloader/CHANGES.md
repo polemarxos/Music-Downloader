@@ -1,3 +1,7 @@
+# Music Downloader 2.7.3
+
+- **Installer**: `MusicDownloader-Setup-2.7.3.exe` puts the app in its own folder (only for you, no administrator needed), with a Start menu entry and an uninstaller. The single exe is still there; both update themselves.
+
 # Music Downloader 2.7.2
 
 - Back to the previous app icon.

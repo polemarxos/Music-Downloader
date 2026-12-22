@@ -49,7 +49,8 @@ clean, tagged files with cover art – with a dark or light look that follows Wi
 
 ## Install
 1. Open [Releases](https://github.com/polemarxos/Music-Downloader/releases/latest) and download **one** file:
-   - `MusicDownloader-standalone.exe` – runs on any Windows 10/11 PC (x64), nothing else to install
+   - `MusicDownloader-Setup-x.y.z.exe` – installer (recommended): own folder, Start menu entry, uninstall from Windows Settings, no administrator needed
+   - `MusicDownloader-standalone.exe` – runs on any Windows 10/11 PC (x64), nothing else to install; put it in a folder of its own
    - `MusicDownloader.exe` – much smaller, needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
 2. Put it in a folder you can write to (e.g. `D:\Apps\Music Downloader`) and run it.
 3. On first start the app downloads yt-dlp, ffmpeg and Deno by itself ("Preparing tools…").
@@ -71,7 +72,7 @@ If that folder is read-only (e.g. inside Program Files), they go to `%LocalAppDa
 - GitHub Actions (`.github/workflows/build.yml`, Windows):
   - every push to `main`: build + tests
   - a tag `v1.2.3`, or **Actions → Build → Run workflow** (create_release ticked): build + tests + release
-    with `MusicDownloader.exe` and `MusicDownloader-standalone.exe` – a failing test stops the release
+    with `MusicDownloader.exe`, `MusicDownloader-standalone.exe` and `MusicDownloader-Setup-x.y.z.exe` – a failing test stops the release
   - a release published on github.com gets the exes attached
 - New version: raise `<Version>` in `Music Downloader/Music Downloader.vbproj` (patch = fix, minor = feature),
   run the tests, push, then start the release. Installed copies update themselves within a few hours.
